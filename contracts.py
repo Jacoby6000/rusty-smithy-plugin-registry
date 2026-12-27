@@ -59,11 +59,12 @@ def check_strings(value):
     elif isinstance(value, list):
         for item in value:
             check_strings(item)
+    elif isinstance(value, float):
+        invalid_number(value)
 
 
-def coordinate(record):
-    repository = record["repository"].lower()
-    tag = record["tag"]
+def repository_key(repository):
+    repository = repository.lower()
     owner, name = repository.split("/")
     if (
         owner.endswith("-")
@@ -74,6 +75,12 @@ def coordinate(record):
         or DEVICE.fullmatch(name.split(".")[0])
     ):
         raise ValueError("invalid repository")
+    return repository
+
+
+def coordinate(record):
+    repository = repository_key(record["repository"])
+    tag = record["tag"]
     suffix = tag.rsplit("-", 1)[-1].lower().removeprefix("v").split(".")
     wildcard = suffix[0].isdigit() and any(part in ("x", "+") for part in suffix[1:])
     if tag.lower() == "latest" or ".." in tag or tag.endswith((".", ".lock")) or wildcard:
@@ -149,6 +156,12 @@ def advertised_assets(manifest, repository=None):
     return assets
 
 
+def uploads(release):
+    yield from release["assets"]
+    if "assetId" in release["metadata"]:
+        yield release["metadata"]
+
+
 def check_package(package):
     repo = package["repository"]
     tags, versions, releases, asset_ids = set(), set(), set(), set()
@@ -166,9 +179,7 @@ def check_package(package):
         records = release["assets"]
         if len(records) != len(expected) or {a["asset"]: a["sha256"] for a in records} != expected:
             raise ValueError("verified assets must match the manifest exactly")
-        if "assetId" in release["metadata"]:
-            records = [*records, release["metadata"]]
-        for asset in records:
+        for asset in uploads(release):
             asset_id = asset["assetId"]
             if asset_id in asset_ids:
                 raise ValueError(f"duplicate asset ID: {asset_id}")
@@ -205,6 +216,12 @@ def parse(kind, raw):
         parse_float=invalid_number,
         parse_constant=invalid_number,
     )
+    validate(kind, data)
+    return data
+
+
+def validate(kind, data):
+    """Apply the same contract to a decoded or edited JSON document."""
     check_strings(data)
     try:
         validators()[kind].validate(data)
@@ -219,7 +236,10 @@ def parse(kind, raw):
         check_package(data)
     elif kind == "search":
         check_search(data)
-    return data
+    elif kind == "aliases":
+        for name in data["aliases"]:
+            if name != repository_key(name):
+                raise ValueError(f"expected lowercase alias: {name}")
 
 
 def verify_metadata(release, *, uploaded, tagged):
