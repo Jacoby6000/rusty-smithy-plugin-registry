@@ -1,0 +1,86 @@
+"""Validate two isolated registry snapshots with trusted tooling."""
+
+from pathlib import Path
+
+import contracts
+import indexes
+from history import check_history, immutable_evidence
+from release_verifier import check_dependencies, https_get, verify_move, verify_release
+
+
+def load_snapshot(root):
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("expected a snapshot directory")
+    packages = indexes.update(root, check=True)
+    history = root / "history"
+    aliases = None
+    if history in root.iterdir():
+        for path in indexes.files(history):
+            if path != history / "aliases.json":
+                raise ValueError("expected only history/aliases.json")
+            aliases = contracts.parse("aliases", path.read_bytes())
+    return packages, aliases
+
+
+def check_evidence(package, release, verified):
+    # Release notes are reviewer text. History still freezes them after approval.
+    evidence = immutable_evidence(release)
+    evidence.pop("releaseNotes", None)
+    if (
+        package["repository"] != verified["repository"]
+        or package["repositoryId"] != verified["repositoryId"]
+        or evidence != immutable_evidence(verified["releases"][0])
+    ):
+        raise ValueError(f"GitHub evidence differs: {package['repository']}:{release['tag']}")
+
+
+def _transition(before, after):
+    old, reserved = load_snapshot(before)
+    new, proposed = load_snapshot(after)
+    check_history(old, new, before_aliases=reserved, after_aliases=proposed)
+
+    previous = {p["repositoryId"]: p for p in old.values()}
+    names = {p["repositoryId"]: key for key, p in new.items()}
+    former = {key: names[rid] for key, rid in (proposed or {}).get("aliases", {}).items()}
+    approved = {(rid, r["tag"]) for rid, p in previous.items() for r in p["releases"]}
+    for key, package in new.items():
+        rid = package["repositoryId"]
+        for release in package["releases"]:
+            tag = release["tag"]
+            existing = (rid, tag) in approved
+            if release["status"] == "withdrawn":
+                if not existing:
+                    raise ValueError(f"cannot add a withdrawn release: {key}:{tag}")
+                continue
+
+            manifest = release["manifest"]
+            if not existing:
+                for dependency in manifest.get("dependencies", []):
+                    dep, required = contracts.coordinate(dependency)
+                    if dep not in new or (new[dep]["repositoryId"], required) not in approved:
+                        raise ValueError(f"dependency must already be approved: {dep}:{required}")
+            check_dependencies(manifest, new, former if existing else None)
+    return previous, new, former
+
+
+def validate_transition(before: Path, after: Path) -> None:
+    """Replay one approved transition offline, including prerequisite eligibility."""
+    _transition(before, after)
+
+
+def validate_candidate(before: Path, after: Path, *, token=None, transport=https_get) -> None:
+    """Check a transition and verify current identities and selectable releases."""
+    previous, new, former = _transition(before, after)
+    for key, package in new.items():
+        prior = previous.get(package["repositoryId"])
+        if prior and prior["repository"] != package["repository"]:
+            verify_move(package, token=token, transport=transport)
+        for release in package["releases"]:
+            if release["status"] == "withdrawn":
+                continue
+            tag = release["tag"]
+            request = {"schemaVersion": 1, "action": "add-release", "repository": key, "tag": tag}
+            verified = verify_release(
+                request, new, token=token, transport=transport, former_names=former,
+            )
+            check_evidence(package, release, verified)

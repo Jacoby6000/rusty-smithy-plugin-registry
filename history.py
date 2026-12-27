@@ -44,7 +44,7 @@ def _snapshot(packages, history):
     return names, aliases
 
 
-def _immutable(release):
+def immutable_evidence(release):
     # Package validation already binds each URL to the exact repository and asset ID.
     evidence = release.copy()
     evidence.pop("status")
@@ -65,7 +65,7 @@ def _check_releases(key, before, after):
         new = proposed.get(tag)
         if new is None:
             raise ValueError(f"removed release: {key}:{tag}")
-        if _immutable(old) != _immutable(new):
+        if immutable_evidence(old) != immutable_evidence(new):
             raise ValueError(f"changed release evidence: {key}:{tag}")
         if "advisory" in old and "advisory" not in new:
             raise ValueError(f"removed advisory: {key}:{tag}")

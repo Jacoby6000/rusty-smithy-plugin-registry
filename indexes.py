@@ -21,6 +21,8 @@ def files(root):
         if path.is_dir():
             yield from files(path)
         elif path.is_file():
+            if os.name == "posix" and path.stat().st_mode & 0o111:
+                raise ValueError(f"unexpected executable: {path}")
             yield path
         else:
             raise ValueError(f"unexpected file type: {path}")
@@ -92,13 +94,15 @@ def generate(packages):
 
 
 def update(root, *, check):
-    expected = generate(load_packages(root / "registry"))
+    """Check or rebuild the consumer tree and return its source packages."""
+    packages = load_packages(root / "registry")
+    expected = generate(packages)
     target = root / "plugin_db"
     current = {}
     if target.exists() or target.is_symlink():
         current = {path.relative_to(target).as_posix(): path.read_bytes() for path in files(target)}
     if expected == current:
-        return
+        return packages
     if check:
         changed = sorted(
             k for k in expected.keys() | current.keys() if expected.get(k) != current.get(k)
@@ -128,6 +132,7 @@ def update(root, *, check):
             shutil.rmtree(stage)
         if not old.exists():
             directory.rmdir()
+    return packages
 
 
 if __name__ == "__main__":

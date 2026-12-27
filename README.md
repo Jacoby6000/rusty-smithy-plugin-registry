@@ -59,8 +59,8 @@ to the package: two publishers may offer the same ID.
 | Search index | Registry tooling | [Release summary](examples/search-index.json) | [Search](schemas/v1/search.schema.json) |
 
 See the [v1 contract](docs/v1.md) for protocol, identity and integrity rules.
-The planned workflow follows [zero-infra-mod-registry](https://github.com/Chiv2-Community/zero-infra-mod-registry):
+The [inactive registration templates](docs/registration.md) follow the review process in
+[zero-infra-mod-registry](https://github.com/Chiv2-Community/zero-infra-mod-registry):
 a publisher requests registration, automation opens a verified PR, a
 maintainer approves it, and a validated `db` snapshot serves consumers.
-Follow [registration](https://github.com/Jacoby6000/rusty-smithy-plugin-registry/issues/5)
-and [snapshot publication](https://github.com/Jacoby6000/rusty-smithy-plugin-registry/issues/6).
+See [snapshot publication](https://github.com/Jacoby6000/rusty-smithy-plugin-registry/issues/6).
