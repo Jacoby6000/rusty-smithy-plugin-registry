@@ -21,7 +21,7 @@ REF = "/git/ref/tags/" + TAG
 PAGE = "/releases/200/assets?per_page=100&page="
 COMMIT = "a" * 40
 TREE = "b" * 40
-BLOB = "c" * 40
+BLOB = "96cc8403c04d621cf6a5356572782b5a56b762ff"  # git hash-object examples/rusty-smithy.json
 META = "/releases/assets/300"
 MODEL = "/releases/assets/301"
 CDN = "https://release-assets.githubusercontent.com/download?signature=secret"
@@ -177,6 +177,18 @@ class ReleaseTests(unittest.TestCase):
         )
         contracts.verify_metadata(release, uploaded=None, tagged=RAW)
         self.assertNotIn(META, api.paths())
+
+    def test_same_size_tagged_metadata_substitution_stops_before_payloads(self):
+        api = GitHub()
+        api.assets.pop(0)
+        api.tagged()
+        substituted = RAW.replace(b"1.2.3", b"1.2.4", 1)
+        self.assertNotEqual(substituted, RAW)
+        self.assertEqual(len(substituted), len(RAW))
+        api.routes["/git/blobs/" + BLOB] = substituted
+        with self.assertRaisesRegex(ValueError, "Git blob ID mismatch"):
+            api.verify()
+        self.assertFalse(any(path.startswith("/releases/assets/") for path in api.paths()))
 
     def test_missing_or_symlinked_tagged_metadata(self):
         for change in ({"mode": "120000"}, {"path": "other.json"}, {"size": 0}):

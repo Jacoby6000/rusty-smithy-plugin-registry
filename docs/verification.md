@@ -51,6 +51,9 @@ and all candidate fields as untrusted data when preparing summaries or logs.
   `rusty-smithy.json` permits fallback to a regular root blob in the tagged
   commit. A pending upload, wrong-case name, invalid file or failed download
   stops verification.
+- Before parsing tagged metadata, compare the downloaded bytes' Git blob ID
+  with the root tree entry. SHA-1 is used only for Git object compatibility.
+  The v1 evidence remains the commit, byte count and SHA-256 of the raw file.
 - Read each distinct declared model and executable by
   [GitHub asset ID](https://docs.github.com/en/rest/releases/assets#get-a-release-asset).
   Measure the raw size and SHA-256, check GitHub's size and any supplied

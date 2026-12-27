@@ -5,7 +5,7 @@ import re
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-from hashlib import sha256
+from hashlib import sha1, sha256
 from http.client import HTTPException, HTTPSConnection, IncompleteRead
 from urllib.parse import quote, urlsplit
 
@@ -178,6 +178,10 @@ def _tagged_manifest(client, commit):
         limit=MAX_METADATA,
         expected=_positive(blob["size"]),
     )
+    git_blob = sha1(f"blob {len(raw)}\0".encode("ascii"), usedforsecurity=False)
+    git_blob.update(raw)
+    if git_blob.hexdigest() != blob["sha"]:
+        raise ValueError(f"{MANIFEST}: Git blob ID mismatch")
     return {"commit": commit, **proof}, raw
 
 
