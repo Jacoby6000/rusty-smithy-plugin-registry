@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from functools import cache
 from hashlib import sha256
-from ipaddress import IPv6Address
+from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -119,6 +119,9 @@ def valid_host(host):
         IPv6Address(host)
         return True
     name = host.encode("idna").decode("ascii").removesuffix(".")
+    if name.rsplit(".", 1)[-1].isdigit():
+        IPv4Address(name)
+        return True
     return len(name) <= 253 and all(DNS_LABEL.fullmatch(part) for part in name.split("."))
 
 
@@ -170,6 +173,10 @@ def advertised_assets(manifest, repository=None):
     for plugin in manifest.get("plugins", []):
         name = plugin["name"]
         check_plugin_name(name)
+        for field in ("before", "after"):
+            for plugin_id in plugin.get(field, []):
+                for component in plugin_id.split("::"):
+                    check_plugin_name(component)
         if name in names:
             raise ValueError(f"duplicate plugin: {name}")
         names.add(name)
