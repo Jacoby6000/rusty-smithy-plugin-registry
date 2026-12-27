@@ -1,38 +1,13 @@
-import json
 import unittest
 from copy import deepcopy
-from hashlib import sha256
-from pathlib import Path
 
 from contracts import parse
+from fixtures import next_release, package
 from history import check_history
 
-EXAMPLE = (Path(__file__).parent / "examples/package.json").read_bytes()
 OLD = "example/tools"
 NEW = "publisher/reports"
 MOVE = {"schemaVersion": 1, "aliases": {OLD: 100}}
-
-
-def package(name=OLD, *, offset=0):
-    """Make a moved copy, or allocate fresh GitHub IDs for a different repository."""
-    doc = parse("package", EXAMPLE)
-    doc["repository"] = name
-    doc["repositoryId"] += offset
-    release = doc["releases"][0]
-    release["releaseId"] += offset
-    for asset in [release["metadata"], *release["assets"]]:
-        asset["assetId"] += offset
-        asset["url"] = f"https://api.github.com/repos/{name}/releases/assets/{asset['assetId']}"
-    return doc
-
-
-def next_release():
-    release = package(offset=10)["releases"][0]
-    release["tag"] = "tools-v1.2.4"
-    release["manifest"]["version"] = "1.2.4"
-    manifest = json.dumps(release["manifest"]).encode()
-    release["metadata"].update(size=len(manifest), sha256=sha256(manifest).hexdigest())
-    return release
 
 
 class HistoryTests(unittest.TestCase):

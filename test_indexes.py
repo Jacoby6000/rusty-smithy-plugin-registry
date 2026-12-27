@@ -1,24 +1,14 @@
 import json
 import os
 import unittest
-from copy import deepcopy
 from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from contracts import parse
+from fixtures import EXAMPLE, next_release, package, rename
 from indexes import files, generate, load_packages, update
-
-EXAMPLE = Path(__file__).parent / "examples/package.json"
-
-
-def rename(package, repo):
-    package["repository"] = repo
-    for release in package["releases"]:
-        for item in [release["metadata"], *release["assets"]]:
-            item["url"] = f"https://api.github.com/repos/{repo}/releases/assets/{item['assetId']}"
-    return package
 
 
 class IndexTests(unittest.TestCase):
@@ -29,7 +19,7 @@ class IndexTests(unittest.TestCase):
         self.source = self.root / "registry"
         self.source.mkdir()
         self.db = self.root / "plugin_db"
-        self.package = json.loads(EXAMPLE.read_bytes())
+        self.package = package()
         self.original = self.package["releases"][0]
 
     def write(self, package):
@@ -61,6 +51,7 @@ class IndexTests(unittest.TestCase):
         self.original.update(status="withdrawn", advisory="Publisher withdrew this build")
         self.write(rename(self.package, "New-Org/Tools"))
         update(self.root, check=False)
+        update(self.root, check=True)
         self.assertFalse(first.exists())
         self.assertEqual((self.db / "plugin_list_index.txt").read_bytes(), b"new-org/tools\n")
         record = parse("package", (self.db / "packages/new-org/tools.json").read_bytes())
@@ -74,16 +65,11 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(row["plugins"]["check-service"], ["x86_64-unknown-linux-gnu"])
 
     def test_deterministic_order_and_no_rewrite(self):
-        second = deepcopy(self.original)
-        second.update(tag="v2", releaseId=201, publishedAt="2026-02-01T00:00:00Z")
-        second["manifest"]["version"] = "2.0.0"
-        for item in [second["metadata"], *second["assets"]]:
-            item["assetId"] += 10
+        second = next_release()
+        second["publishedAt"] = "2026-02-01T00:00:00Z"
         self.package["releases"].append(second)
-        self.write(rename(self.package, "example/tools"))
-        other = rename(json.loads(EXAMPLE.read_bytes()), "A/Other")
-        other["repositoryId"] = 101
-        self.write(other)
+        self.write(self.package)
+        self.write(package("A/Other", offset=20))
         update(self.root, check=False)
         snapshot = self.snapshot()
         rows = parse("search", snapshot[Path("search-index.json")])["releases"]
@@ -91,7 +77,7 @@ class IndexTests(unittest.TestCase):
             [(r["repository"], r["tag"]) for r in rows],
             [
                 ("A/Other", "tools-v1.2.3"),
-                ("example/tools", "v2"),
+                ("example/tools", "tools-v1.2.4"),
                 ("example/tools", "tools-v1.2.3"),
             ],
         )
@@ -118,13 +104,38 @@ class IndexTests(unittest.TestCase):
             update(self.root, check=True)
         self.assertEqual(before, self.snapshot())
 
-    def test_duplicate_id_and_noncanonical_paths_fail_before_writes(self):
+    def test_cross_repository_id_collisions_fail_before_writes(self):
         self.write(self.package)
         update(self.root, check=False)
         before = self.snapshot()
-        path = self.write(rename(self.package, "a/another"))
-        with self.assertRaisesRegex(ValueError, "duplicate repository"):
-            update(self.root, check=False)
+        for kind, message in (
+            ("repository", "duplicate repository ID: 100"),
+            ("release", "duplicate release ID: 200"),
+            ("asset", "duplicate asset ID: 301"),
+            ("metadata", "duplicate asset ID: 300"),
+        ):
+            other = package(offset=20)
+            release = other["releases"][0]
+            if kind == "repository":
+                other["repositoryId"] = 100
+            elif kind == "release":
+                release["releaseId"] = 200
+            elif kind == "asset":
+                release["assets"][0]["assetId"] = 301
+            else:
+                release["metadata"]["assetId"] = 300
+            self.write(rename(other, "A/Other"))
+            for check in (True, False):
+                with self.subTest(kind=kind, check=check):
+                    with self.assertRaisesRegex(ValueError, message):
+                        update(self.root, check=check)
+                    self.assertEqual(before, self.snapshot())
+
+    def test_noncanonical_paths_fail_before_writes(self):
+        self.write(self.package)
+        update(self.root, check=False)
+        before = self.snapshot()
+        path = self.write(package("a/another", offset=20))
         path.rename(path.with_name("Another.json"))
         with self.assertRaisesRegex(ValueError, "expected a/another"):
             update(self.root, check=True)
@@ -133,7 +144,7 @@ class IndexTests(unittest.TestCase):
     def test_windows_paths_require_exact_case(self):
         class RegistryPath(PureWindowsPath):
             def read_bytes(self):
-                return EXAMPLE.read_bytes()
+                return EXAMPLE
 
             def stat(self):
                 return SimpleNamespace(st_size=0)

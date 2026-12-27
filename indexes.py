@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 
 from contracts import parse
+from history import check_snapshot_ids
 
 
 def files(root):
@@ -27,7 +28,6 @@ def files(root):
 
 def load_packages(root):
     packages = {}
-    ids = set()
     for path in files(root):
         relative = path.relative_to(root).as_posix()
         if relative == ".gitkeep" and not path.stat().st_size:
@@ -41,10 +41,8 @@ def load_packages(root):
         key = package["repository"].lower()
         if relative != f"{key}.json":
             raise ValueError(f"{path}: expected {key}.json")
-        if package["repositoryId"] in ids:
-            raise ValueError(f"{path}: duplicate repository ID")
-        ids.add(package["repositoryId"])
         packages[key] = package
+    check_snapshot_ids(packages)
     return packages
 
 

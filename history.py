@@ -3,20 +3,12 @@
 from contracts import uploads, validate
 
 
-def _snapshot(packages, history):
-    aliases = {}
-    if history is not None:
-        validate("aliases", history)
-        aliases = history["aliases"]
+def check_snapshot_ids(packages):
+    """Check IDs across validated packages and return repository names by ID."""
     names = {}
     releases = set()
     assets = set()
     for key, package in packages.items():
-        validate("package", package)
-        if key != package["repository"].lower():
-            raise ValueError(f"wrong package key: {key}")
-        if key in aliases:
-            raise ValueError(f"reserved alias: {key}")
         repo_id = package["repositoryId"]
         if repo_id in names:
             raise ValueError(f"duplicate repository ID: {repo_id}")
@@ -31,6 +23,21 @@ def _snapshot(packages, history):
                 if asset_id in assets:
                     raise ValueError(f"duplicate asset ID: {asset_id}")
                 assets.add(asset_id)
+    return names
+
+
+def _snapshot(packages, history):
+    aliases = {}
+    if history is not None:
+        validate("aliases", history)
+        aliases = history["aliases"]
+    for key, package in packages.items():
+        validate("package", package)
+        if key != package["repository"].lower():
+            raise ValueError(f"wrong package key: {key}")
+        if key in aliases:
+            raise ValueError(f"reserved alias: {key}")
+    names = check_snapshot_ids(packages)
     for alias, repo_id in aliases.items():
         if repo_id not in names:
             raise ValueError(f"unknown repository ID for alias: {alias}")
