@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from functools import cache
 from hashlib import sha256
-from ipaddress import IPv6Address
+from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -78,12 +78,36 @@ def repository_key(repository):
     return repository
 
 
+def is_version_range(tag):
+    # Skip package prefixes. Wildcard text in prerelease or build metadata is literal.
+    release, plus, metadata = tag.lower().partition("+")
+    parts = release.split("-")
+    for index, part in enumerate(parts):
+        is_last = index == len(parts) - 1
+        core = part.removeprefix("v")
+        components = core.split(".")
+        if is_last and plus and not metadata and all(n.isdigit() for n in components):
+            return True
+        major, *rest = components
+        if rest:
+            if major.isdigit():
+                return "x" in rest or (is_last and bool(plus) and core.endswith("."))
+            if major == "x" and all(n.isdigit() or n == "x" for n in rest):
+                return True
+        elif is_last and major == "x":
+            return True
+    return False
+
+
 def coordinate(record):
     repository = repository_key(record["repository"])
     tag = record["tag"]
-    suffix = tag.rsplit("-", 1)[-1].lower().removeprefix("v").split(".")
-    wildcard = suffix[0].isdigit() and any(part in ("x", "+") for part in suffix[1:])
-    if tag.lower() == "latest" or ".." in tag or tag.endswith((".", ".lock")) or wildcard:
+    if (
+        tag.lower() == "latest"
+        or ".." in tag
+        or tag.endswith((".", ".lock"))
+        or is_version_range(tag)
+    ):
         raise ValueError("expected an exact release tag")
     return repository, tag
 
@@ -95,6 +119,9 @@ def valid_host(host):
         IPv6Address(host)
         return True
     name = host.encode("idna").decode("ascii").removesuffix(".")
+    if name.rsplit(".", 1)[-1].isdigit():
+        IPv4Address(name)
+        return True
     return len(name) <= 253 and all(DNS_LABEL.fullmatch(part) for part in name.split("."))
 
 
@@ -146,6 +173,10 @@ def advertised_assets(manifest, repository=None):
     for plugin in manifest.get("plugins", []):
         name = plugin["name"]
         check_plugin_name(name)
+        for field in ("before", "after"):
+            for plugin_id in plugin.get(field, []):
+                for component in plugin_id.split("::"):
+                    check_plugin_name(component)
         if name in names:
             raise ValueError(f"duplicate plugin: {name}")
         names.add(name)

@@ -11,6 +11,7 @@ MANIFEST = (EXAMPLES / "rusty-smithy.json").read_bytes()
 PACKAGE = (EXAMPLES / "package.json").read_bytes()
 REQUEST = (EXAMPLES / "request.json").read_bytes()
 SEARCH = (EXAMPLES / "search-index.json").read_bytes()
+TAGS = json.loads((Path(__file__).parent / "fixtures/exact-tags.json").read_bytes())
 
 
 def check(kind, value):
@@ -65,6 +66,20 @@ class ManifestTests(unittest.TestCase):
                 data["plugins"][0].update(change)
                 check("release", data)
 
+    def test_ordering_ids_require_portable_names_and_aliases(self):
+        for field in ("before", "after"):
+            data = json.loads(MANIFEST)
+            plugin = data["plugins"][0]
+            plugin[field] = ["other", "foo::client"]
+            check("release", data)
+            for plugin_id in ("con", "Aux.txt", "a.", "foo::con", "x::x.", "aux::abc"):
+                with (
+                    self.subTest(field=field, plugin_id=plugin_id),
+                    self.assertRaisesRegex(ValueError, "invalid plugin directory"),
+                ):
+                    plugin[field] = [plugin_id]
+                    check("release", data)
+
     def test_duplicate_json_keys_and_non_integer_numbers(self):
         for change in (
             b'"schemaVersion":2,"schemaVersion":1',
@@ -118,10 +133,16 @@ class ManifestTests(unittest.TestCase):
             "https://example.com:65536/",
             "https://user@example.org/",
             "https://example.org:0",
+            "https://example.123/",
+            "https://192.0.2.256/",
         ):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 check("release", json.loads(MANIFEST) | {"documentation": url})
-        check("release", json.loads(MANIFEST) | {"documentation": "https://example.org:443/docs"})
+        for host in ("example.org", "123.example.org", "192.0.2.1", "[2001:db8::1]"):
+            with self.subTest(host=host):
+                check(
+                    "release", json.loads(MANIFEST) | {"documentation": f"https://{host}:443/docs"}
+                )
 
 
 class ReviewTests(unittest.TestCase):
@@ -225,27 +246,32 @@ class ReviewTests(unittest.TestCase):
         for key in ("authors", "version", "description", "name", "keywords", "languages"):
             self.assertEqual(row[key], self.release["manifest"][key])
 
-    def test_exact_tags_and_length_limits(self):
-        for tag in ("v1.LOCK", "rust-v0.1.0", "Release_1.0-RC2+Build", "a" * 255):
-            with self.subTest(tag=tag):
-                data = json.loads(REQUEST) | {"tag": tag, "repository": "a" * 39 + "/" + "r" * 100}
-                self.assertEqual(check("request", data), data)
+    def test_exact_tags_across_documents(self):
+        for tag in TAGS["valid"] + TAGS["invalid"]:
+            request = json.loads(REQUEST) | {"tag": tag}
+            manifest = json.loads(MANIFEST)
+            manifest["dependencies"] = [{"repository": "example/models", "tag": tag}]
+            package = json.loads(PACKAGE)
+            package["releases"][0]["tag"] = tag
+            index = json.loads(SEARCH)
+            index["releases"][0]["tag"] = tag
+            for kind, data in (
+                ("request", request),
+                ("release", manifest),
+                ("package", package),
+                ("search", index),
+            ):
+                with self.subTest(kind=kind, tag=tag):
+                    if tag in TAGS["valid"]:
+                        self.assertEqual(check(kind, data), data)
+                    else:
+                        with self.assertRaises(ValueError):
+                            check(kind, data)
 
-    def test_request_excludes_mutable_selectors_and_unsafe_paths(self):
-        for tag in (
-            "",
-            "LATEST",
-            "v1..2",
-            "v1.*",
-            "main.lock",
-            "x/y",
-            "v1\n",
-            "1.x",
-            "v1.2.X",
-            "rust-v1.2.x",
-            "1.+",
-            "a" * 256,
-        ):
+    def test_coordinate_limits_and_unsafe_paths(self):
+        data = json.loads(REQUEST) | {"tag": "a" * 255, "repository": "a" * 39 + "/" + "r" * 100}
+        self.assertEqual(check("request", data), data)
+        for tag in ("v1\n", "a" * 256):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 check("request", json.loads(REQUEST) | {"tag": tag})
         for repository in (
