@@ -50,8 +50,11 @@ and all candidate fields as untrusted data when preparing summaries or logs.
   Published prereleases qualify. Resolve `refs/tags/<tag>` directly, peeling
   up to seven annotated tags to a commit. Never infer a commit from a branch
   or `target_commitish`.
-- List release assets in pages of 100 (1,000 maximum). Reject duplicate IDs
-  or case-insensitive filename collisions. Only absence of an uploaded
+- List release assets in pages of 100 (1,000 maximum). After a full page,
+  request the next page by number. Never follow `Link` URLs. A short page
+  ends the listing only if all `Link` fields are absent or contain only
+  GitHub's `prev` and `first` links. Reject duplicate IDs or case-insensitive
+  filename collisions. Only absence of an uploaded
   `rusty-smithy.json` permits fallback to a regular root blob in the tagged
   commit. A pending upload, wrong-case name, invalid file or failed download
   stops verification.

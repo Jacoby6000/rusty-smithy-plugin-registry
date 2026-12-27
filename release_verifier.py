@@ -91,7 +91,8 @@ class _GitHub:
                     with self.transport(url, headers=headers, timeout=TIMEOUT) as response:
                         status = response.status
                         if status == 200:
-                            return _measure(response, limit, expected, keep)
+                            proof, raw = _measure(response, limit, expected, keep)
+                            return proof, raw, response.headers
                         if "Retry-After" in response.headers:
                             raise ValueError(
                                 f"{path or 'repository'}: GitHub HTTP {status} with Retry-After"
@@ -115,13 +116,18 @@ class _GitHub:
                 time.sleep(2**attempt)
         raise ValueError(f"{path or 'repository'}: {failure} after three attempts")
 
-    def json(self, path):
-        _, raw = self.get(path, accept="application/vnd.github+json", limit=MAX_JSON)
-        return json.loads(
+    def json_with_headers(self, path):
+        _, raw, headers = self.get(path, accept="application/vnd.github+json", limit=MAX_JSON)
+        data = json.loads(
             raw.decode("utf-8"),
             object_pairs_hook=contracts.unique_object,
             parse_constant=contracts.invalid_number,
         )
+        return data, headers
+
+    def json(self, path):
+        data, _ = self.json_with_headers(path)
+        return data
 
 
 def _positive(value):
@@ -170,7 +176,7 @@ def _tagged_manifest(client, commit):
     blob = matches[0]
     if blob["type"] != "blob":
         raise ValueError("expected metadata blob")
-    proof, raw = client.get(
+    proof, raw, _ = client.get(
         "/git/blobs/" + _sha(blob["sha"]),
         accept="application/vnd.github.raw+json",
         limit=MAX_METADATA,
@@ -195,19 +201,28 @@ class _Asset:
         if self.state != "uploaded":
             raise ValueError(f"{self.name}: asset is not uploaded")
         path = f"/releases/assets/{self.id}"
-        proof, raw = client.get(path, accept=OCTETS, limit=limit, expected=self.size, keep=keep)
+        proof, raw, _ = client.get(path, accept=OCTETS, limit=limit, expected=self.size, keep=keep)
         if self.digest is not None and self.digest != "sha256:" + proof["sha256"]:
             raise ValueError(f"{self.name}: GitHub digest mismatch")
         return {"asset": self.name, "assetId": self.id, "url": client.root + path, **proof}, raw
 
 
+_BACK_LINK = r'<[^<>]+>\s*;\s*rel\s*=\s*(?:"(?:prev|first)"|prev|first)'
+_FINAL_LINKS = re.compile(rf"\s*{_BACK_LINK}(?:\s*,\s*{_BACK_LINK})*\s*", re.ASCII | re.IGNORECASE)
+
+
 def _paged_assets(client, release_id):
     for page in range(1, 12):
-        rows = client.json(f"/releases/{release_id}/assets?per_page=100&page={page}")
+        path = f"/releases/{release_id}/assets?per_page=100&page={page}"
+        rows, headers = client.json_with_headers(path)
         if not isinstance(rows, list) or len(rows) > 100:
             raise ValueError("invalid or excessive GitHub asset list")
         yield from rows
         if len(rows) < 100:
+            # HTTPMessage.items() preserves repeated Link fields. Never follow their URLs.
+            for name, value in headers.items():
+                if name.lower() == "link" and not _FINAL_LINKS.fullmatch(value):
+                    raise ValueError("incomplete GitHub asset list")
             return
 
 

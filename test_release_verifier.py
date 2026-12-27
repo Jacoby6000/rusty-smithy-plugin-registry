@@ -27,6 +27,15 @@ MODEL = "/releases/assets/301"
 CDN = "https://release-assets.githubusercontent.com/download?signature=secret"
 
 
+def http_response(body, *headers):
+    sock = Mock()
+    head = "\r\n".join(("HTTP/1.1 200 OK", *headers, "", ""))
+    sock.makefile.return_value = BytesIO(head.encode("ascii") + body)
+    result = HTTPResponse(sock)
+    result.begin()
+    return result
+
+
 class Response(BytesIO):
     def __init__(self, body=b"", status=200, **headers):
         super().__init__(body)
@@ -220,6 +229,59 @@ class ReleaseTests(unittest.TestCase):
         api.routes[PAGE + "2"] = []
         with self.assertRaisesRegex(ValueError, "inventory"):
             api.verify()
+
+    def test_short_page_with_next_never_allows_tag_fallback(self):
+        api = GitHub()
+        api.tagged()
+        api.manifest({"invalid": True})
+        api.routes[PAGE + "2"] = [api.assets.pop()]
+        for i in range(400, 495):
+            api.upload(i, str(i), b"unused")
+        self.assertEqual(len(api.assets), 99)
+        body = json.dumps(api.assets).encode()
+        for headers in (
+            (f'Link: <{ROOT}{PAGE}2>; rel="next"',),
+            ('Link: <first>; rel="first", <https://example.org/>; rel=next',),
+            ('Link: <other>; rel="next"', 'Link: <first>; rel="first"'),
+            ('Link: <first>; rel="first"', 'lInK: <other>; ReL = "NeXt"'),
+        ):
+            with self.subTest(headers=headers):
+                api.routes[PAGE + "1"] = lambda headers=headers: http_response(body, *headers)
+                with self.assertRaisesRegex(ValueError, "incomplete GitHub asset list"):
+                    api.verify(token="token")
+                self.assertNotIn("/git/commits/" + COMMIT, api.paths())
+                self.assertNotIn(PAGE + "2", api.paths())
+
+    def test_short_final_page_with_back_links_and_recheck(self):
+        api = GitHub()
+        metadata = api.assets.pop(0)
+        for i in range(400, 496):
+            api.upload(i, str(i), b"unused")
+        body = json.dumps([metadata]).encode()
+        back = f'Link: <{ROOT}{PAGE}1>; rel="prev", <{ROOT}{PAGE}1>; rel="first"'
+        api.routes[PAGE + "2"] = lambda: http_response(body, back)
+        self.assertEqual(api.verify(), PACKAGE)
+        pages = iter(((back,), (back, f'Link: <{ROOT}{PAGE}3>; rel="next"')))
+        api.routes[PAGE + "2"] = lambda: http_response(body, *next(pages))
+        with self.assertRaisesRegex(ValueError, "incomplete GitHub asset list"):
+            api.verify()
+
+    def test_asset_limit_requires_complete_empty_eleventh_page(self):
+        api = GitHub()
+        api.routes[RELEASE]["assets"] = []
+        for i in range(400, 1396):
+            api.upload(i, str(i), b"unused")
+        for page in range(1, 11):
+            api.routes[PAGE + str(page)] = api.assets[(page - 1) * 100 : page * 100]
+        api.routes[PAGE + "11"] = []
+        self.assertEqual(api.verify(), PACKAGE)
+        api.routes[PAGE + "11"] = api.assets[1000:]
+        with self.assertRaisesRegex(ValueError, "excessive GitHub asset list"):
+            api.verify()
+        api.routes[PAGE + "11"] = lambda: Response(b"[]", Link=f'<{ROOT}{PAGE}12>; rel="next"')
+        with self.assertRaisesRegex(ValueError, "incomplete GitHub asset list"):
+            api.verify()
+        self.assertNotIn(PAGE + "12", api.paths())
 
     def test_duplicate_id_or_name_across_pages(self):
         api = GitHub()
@@ -462,23 +524,14 @@ class TransportTests(unittest.TestCase):
         api = GitHub()
         data = api.routes[MODEL]
 
-        def response(body):
-            sock = Mock()
-            sock.makefile.return_value = BytesIO(
-                b"HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\n" + body
-            )
-            result = HTTPResponse(sock)
-            result.begin()
-            return result
-
         bodies = iter((data[:7], data))
-        api.routes[MODEL] = lambda: response(next(bodies))
+        api.routes[MODEL] = lambda: http_response(next(bodies), "Content-Length: 14")
         self.assertEqual(api.verify(), PACKAGE)
         self.assertEqual(api.paths().count(MODEL), 2)
         sleep.assert_called_once_with(1)
 
         api = GitHub()
-        api.routes[MODEL] = lambda: response(data[:7])
+        api.routes[MODEL] = lambda: http_response(data[:7], "Content-Length: 14")
         with self.assertRaisesRegex(ValueError, "IncompleteRead after three attempts"):
             api.verify()
         self.assertEqual(api.paths().count(MODEL), 3)
