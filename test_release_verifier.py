@@ -209,6 +209,53 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inventory"):
             api.verify()
 
+    def test_duplicate_id_or_name_across_pages(self):
+        api = GitHub()
+        api.routes[RELEASE]["assets"] = []
+        for i in range(400, 495):
+            api.upload(i, str(i), b"unused")
+        api.routes[PAGE + "2"] = []
+        self.assertEqual(api.verify(), PACKAGE)
+        for change in ({"name": "other.json"}, {"id": 600, "url": ROOT + "/releases/assets/600"}):
+            with self.subTest(change=change):
+                api.routes[PAGE + "2"] = [api.assets[0] | change]
+                with self.assertRaisesRegex(ValueError, "duplicate"):
+                    api.verify()
+
+    def test_invalid_embedded_metadata_before_and_during_download(self):
+        for change, error in (
+            (lambda rows: rows.append(rows[0].copy()), "duplicate"),
+            (lambda rows: rows[0].update(url=ROOT + MODEL), "unexpected release asset URL"),
+        ):
+            for during_download in (False, True):
+                with self.subTest(error=error, during_download=during_download):
+                    api = GitHub()
+                    embedded = deepcopy(api.assets)
+                    api.routes[RELEASE]["assets"] = embedded
+                    if during_download:
+                        data = api.routes[MODEL]
+
+                        def download(change=change, rows=embedded, data=data):
+                            change(rows)
+                            return Response(data)
+
+                        api.routes[MODEL] = download
+                    else:
+                        change(embedded)
+                    with self.assertRaisesRegex(ValueError, error):
+                        api.verify()
+                    self.assertEqual(api.paths().count(RELEASE), 2 if during_download else 1)
+                    self.assertEqual(META in api.paths(), during_download)
+
+    def test_embedded_assets_must_be_a_list(self):
+        for invalid in ({}, "", None):
+            with self.subTest(invalid=invalid):
+                api = GitHub()
+                api.routes[RELEASE]["assets"] = invalid
+                with self.assertRaises(ValueError):
+                    api.verify()
+                self.assertNotIn(META, api.paths())
+
     def test_conflicting_embedded_asset_evidence(self):
         for change in ({"size": 15}, {"state": "new"}, {"digest": "sha256:" + "0" * 64}):
             with self.subTest(change=change):

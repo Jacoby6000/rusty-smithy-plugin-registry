@@ -4,7 +4,7 @@ import json
 import re
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from hashlib import sha256
 from http.client import HTTPException, HTTPSConnection, IncompleteRead
 from urllib.parse import quote, urlsplit
@@ -199,29 +199,54 @@ class _Asset:
         return {"asset": self.name, "assetId": self.id, "url": client.root + path, **proof}, raw
 
 
-def _inventory(client, release_id):
-    assets = {}
-    ids = set()
+def _paged_assets(client, release_id):
     for page in range(1, 12):
         rows = client.json(f"/releases/{release_id}/assets?per_page=100&page={page}")
-        if not isinstance(rows, list) or len(rows) > 100 or len(assets) + len(rows) > 1000:
+        if not isinstance(rows, list) or len(rows) > 100:
             raise ValueError("invalid or excessive GitHub asset list")
-        for row in rows:
-            name = row["name"]
-            asset_id = _positive(row["id"])
-            if name.lower() in assets or asset_id in ids:
-                raise ValueError("duplicate release asset name or ID")
-            ids.add(asset_id)
-            if row["url"] != f"{client.root}/releases/assets/{asset_id}":
-                raise ValueError("unexpected release asset URL")
-            if type(row["size"]) is not int:
-                raise ValueError("invalid asset size")
-            assets[name.lower()] = _Asset(
-                name, asset_id, row["state"], row["size"], row.get("digest")
-            )
+        yield from rows
         if len(rows) < 100:
-            return assets
-    raise ValueError("excessive GitHub asset list")
+            return
+
+
+def _index_assets(client, rows):
+    assets = {}
+    ids = set()
+    for row in rows:
+        if len(assets) >= 1000:
+            raise ValueError("excessive GitHub asset list")
+        name = row["name"]
+        key = name.lower()
+        asset_id = _positive(row["id"])
+        if key in assets or asset_id in ids:
+            raise ValueError("duplicate release asset name or ID")
+        ids.add(asset_id)
+        if row["url"] != f"{client.root}/releases/assets/{asset_id}":
+            raise ValueError("unexpected release asset URL")
+        if type(row["size"]) is not int:
+            raise ValueError("invalid asset size")
+        assets[key] = _Asset(name, asset_id, row["state"], row["size"], row.get("digest"))
+    return assets
+
+
+def _inventory(client, release_id, embedded):
+    if not isinstance(embedded, list):
+        raise TypeError("expected an embedded GitHub asset list")
+    assets = _index_assets(client, _paged_assets(client, release_id))
+    for key, row in _index_assets(client, embedded).items():
+        asset = assets.get(key)
+        if (
+            asset is None
+            or asset.name != row.name
+            or asset.id != row.id
+            or asset.state != row.state
+            or asset.size != row.size
+            or (asset.digest is not None and row.digest is not None and asset.digest != row.digest)
+        ):
+            raise ValueError("release asset inventory changed")
+        if asset.digest is None and row.digest is not None:
+            assets[key] = row
+    return assets
 
 
 @dataclass(frozen=True)
@@ -251,23 +276,7 @@ def _snapshot(client, repository, tag):
     ):
         raise ValueError("expected the exact published GitHub release")
     tip, commit = _resolve_tag(client, tag)
-    assets = _inventory(client, release_id)
-    for row in release["assets"]:
-        key = row["name"].lower()
-        asset = assets.get(key)
-        digest = row.get("digest")
-        if (
-            asset is None
-            or asset.name != row["name"]
-            or asset.id != _positive(row["id"])
-            or asset.state != row["state"]
-            or type(row["size"]) is not int
-            or asset.size != row["size"]
-            or (asset.digest is not None and digest is not None and asset.digest != digest)
-        ):
-            raise ValueError("release asset inventory changed")
-        if asset.digest is None and digest is not None:
-            assets[key] = replace(asset, digest=digest)
+    assets = _inventory(client, release_id, release["assets"])
     return _Snapshot(
         canonical, _positive(repo["id"]), release_id, release["published_at"], tip, commit, assets
     )
