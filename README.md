@@ -25,6 +25,30 @@ Validation errors print a diagnostic and return a nonzero exit status.
 `package` checks the record's internal consistency. Verifying the original
 manifest bytes and every downloaded asset is a separate registration step.
 
+## Rebuild the catalog
+
+Keep one reviewed [package history](examples/package.json) at
+`registry/<owner>/<repo>.json`. Use lowercase ASCII path components.
+Leave the repository's display spelling in the JSON. The empty `.gitkeep`
+allows a checkout with no registrations. Example records stay outside the catalog.
+
+```sh
+uv run --locked --offline python indexes.py
+uv run --locked --offline python indexes.py --check
+```
+
+Run in a clean, dedicated checkout. Generation replaces the entire `plugin_db/`
+directory, including obsolete files. Check mode reports differences without
+writing. Commit the generated changes alongside the reviewed input. Only
+publish a commit after history and release verification.
+
+Search rows and package paths follow lowercase repository order. Within each
+package, releases sort by UTC publication timestamp, then exact tag, both
+descending. Asset evidence sorts by filename. Author and argument order stay
+intact. Plugin targets and search keywords and languages sort in ascending
+order. Withdrawn releases remain visible for diagnostics. Plugin IDs are scoped
+to the package: two publishers may offer the same ID.
+
 ## Documents
 
 | Document | Written by | Example | Schema |
