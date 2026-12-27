@@ -4,13 +4,14 @@ import json
 import re
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
-from http.client import HTTPException, HTTPSConnection
+from http.client import HTTPException, HTTPSConnection, IncompleteRead
 from urllib.parse import quote, urlsplit
 
-import contracts
 from jsonschema import ValidationError
+
+import contracts
 
 API = "https://api.github.com"
 CDNS = {
@@ -63,6 +64,9 @@ def _measure(response, limit, expected, keep):
         digest.update(chunk)
         if keep:
             data.extend(chunk)
+    # Bounded HTTPResponse.read(n) can return EOF without raising IncompleteRead.
+    if length is not None and size < expected:
+        raise IncompleteRead(b"", expected - size)
     if not size or (expected is not None and size != expected):
         raise ValueError("empty or truncated download")
     return {"size": size, "sha256": digest.hexdigest()}, bytes(data)
@@ -90,16 +94,17 @@ class _GitHub:
                         status = response.status
                         if status == 200:
                             return _measure(response, limit, expected, keep)
+                        if "Retry-After" in response.headers:
+                            raise ValueError(
+                                f"{path or 'repository'}: GitHub HTTP {status} with Retry-After"
+                            )
                         if status in (301, 302, 303, 307, 308) and accept == OCTETS:
                             url = response.headers.get("Location", "")
                             parts = urlsplit(url)
                             if parts.scheme != "https" or parts.netloc not in CDNS:
                                 raise ValueError("unsafe asset redirect")
                             continue
-                        if (
-                            status not in (408, 500, 502, 503, 504)
-                            or "Retry-After" in response.headers
-                        ):
+                        if status not in (408, 500, 502, 503, 504):
                             raise ValueError(f"{path or 'repository'}: GitHub HTTP {status}")
                         failure = f"HTTP {status}"
                         break
@@ -248,9 +253,21 @@ def _snapshot(client, repository, tag):
     tip, commit = _resolve_tag(client, tag)
     assets = _inventory(client, release_id)
     for row in release["assets"]:
-        asset = assets.get(row["name"].lower())
-        if not asset or (asset.name, asset.id) != (row["name"], _positive(row["id"])):
+        key = row["name"].lower()
+        asset = assets.get(key)
+        digest = row.get("digest")
+        if (
+            asset is None
+            or asset.name != row["name"]
+            or asset.id != _positive(row["id"])
+            or asset.state != row["state"]
+            or type(row["size"]) is not int
+            or asset.size != row["size"]
+            or (asset.digest is not None and digest is not None and asset.digest != digest)
+        ):
             raise ValueError("release asset inventory changed")
+        if asset.digest is None and digest is not None:
+            assets[key] = replace(asset, digest=digest)
     return _Snapshot(
         canonical, _positive(repo["id"]), release_id, release["published_at"], tip, commit, assets
     )

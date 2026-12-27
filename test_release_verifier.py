@@ -2,9 +2,10 @@ import json
 import unittest
 from copy import deepcopy
 from hashlib import sha256
+from http.client import HTTPResponse
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import contracts
 import release_verifier as verifier
@@ -208,6 +209,36 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inventory"):
             api.verify()
 
+    def test_conflicting_embedded_asset_evidence(self):
+        for change in ({"size": 15}, {"state": "new"}, {"digest": "sha256:" + "0" * 64}):
+            with self.subTest(change=change):
+                api = GitHub()
+                embedded = deepcopy(api.assets)
+                api.routes[RELEASE]["assets"] = embedded
+                embedded[1].update(change)
+                with self.assertRaisesRegex(ValueError, "inventory"):
+                    api.verify()
+                self.assertNotIn(META, api.paths())
+
+    def test_digest_from_either_endpoint_is_checked(self):
+        for source in ("embedded", "paged"):
+            with self.subTest(source=source):
+                api = GitHub()
+                embedded = deepcopy(api.assets)
+                api.routes[RELEASE]["assets"] = embedded
+                embedded[1]["download_count"] = 1
+                api.assets[1]["download_count"] = 2
+                if source == "embedded":
+                    api.assets[1]["digest"] = None
+                    supplied = embedded[1]
+                else:
+                    del embedded[1]["digest"]
+                    supplied = api.assets[1]
+                self.assertEqual(api.verify(), PACKAGE)
+                supplied["digest"] = "sha256:" + "0" * 64
+                with self.assertRaisesRegex(ValueError, "GitHub digest mismatch"):
+                    api.verify()
+
     def test_identity_and_exact_published_tag(self):
         for route, change in (
             ("", {"private": True}),
@@ -357,6 +388,43 @@ class TransportTests(unittest.TestCase):
                 api.verify(token="token")
 
     @patch.object(verifier.time, "sleep")
+    def test_retry_after_stops_before_redirect(self, sleep):
+        api = GitHub()
+        api.routes[CDN] = api.routes[MODEL]
+        api.routes[MODEL] = lambda: Response(status=302, Location=CDN, **{"Retry-After": "60"})
+        with self.assertRaisesRegex(ValueError, "302"):
+            api.verify()
+        self.assertNotIn(CDN, api.paths())
+        self.assertEqual(api.paths().count(MODEL), 1)
+        sleep.assert_not_called()
+
+    @patch.object(verifier.time, "sleep")
+    def test_premature_http_eof_restarts_from_first_byte(self, sleep):
+        api = GitHub()
+        data = api.routes[MODEL]
+
+        def response(body):
+            sock = Mock()
+            sock.makefile.return_value = BytesIO(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\n" + body
+            )
+            result = HTTPResponse(sock)
+            result.begin()
+            return result
+
+        bodies = iter((data[:7], data))
+        api.routes[MODEL] = lambda: response(next(bodies))
+        self.assertEqual(api.verify(), PACKAGE)
+        self.assertEqual(api.paths().count(MODEL), 2)
+        sleep.assert_called_once_with(1)
+
+        api = GitHub()
+        api.routes[MODEL] = lambda: response(data[:7])
+        with self.assertRaisesRegex(ValueError, "IncompleteRead after three attempts"):
+            api.verify()
+        self.assertEqual(api.paths().count(MODEL), 3)
+
+    @patch.object(verifier.time, "sleep")
     def test_transient_failures_restart_from_first_byte(self, sleep):
         api = GitHub()
         data = api.routes[MODEL]
@@ -390,7 +458,8 @@ class TransportTests(unittest.TestCase):
             api.verify()
         self.assertEqual(api.paths().count(META), 4)
 
-    def test_stream_limits_and_truncation(self):
+    @patch.object(verifier.time, "sleep")
+    def test_stream_limits_and_truncation(self, sleep):
         for key, maximum in (("MAX_TOTAL", 34), ("MAX_ASSET", 18), ("MAX_METADATA", 100)):
             with (
                 self.subTest(key=key),
@@ -413,3 +482,7 @@ class TransportTests(unittest.TestCase):
         api.routes[MODEL] = b"x" * 13
         with self.assertRaisesRegex(ValueError, "truncated"):
             api.verify()
+        api.routes[MODEL] = lambda: Response(b"x" * 14, **{"Content-Length": "14"})
+        with self.assertRaisesRegex(ValueError, "GitHub digest mismatch"):
+            api.verify()
+        sleep.assert_not_called()
