@@ -1,0 +1,37 @@
+"""Example packages for offline registry tests."""
+
+import json
+from hashlib import sha256
+from pathlib import Path
+
+from contracts import uploads
+
+EXAMPLE = (Path(__file__).parent / "examples/package.json").read_bytes()
+
+
+def rename(doc, name):
+    doc["repository"] = name
+    for release in doc["releases"]:
+        for asset in uploads(release):
+            asset["url"] = f"https://api.github.com/repos/{name}/releases/assets/{asset['assetId']}"
+    return doc
+
+
+def package(name="example/tools", *, offset=0):
+    """Make a moved copy, or allocate fresh GitHub IDs for a different repository."""
+    doc = json.loads(EXAMPLE)
+    doc["repositoryId"] += offset
+    for release in doc["releases"]:
+        release["releaseId"] += offset
+        for asset in uploads(release):
+            asset["assetId"] += offset
+    return rename(doc, name)
+
+
+def next_release():
+    release = package(offset=10)["releases"][0]
+    release["tag"] = "tools-v1.2.4"
+    release["manifest"]["version"] = "1.2.4"
+    manifest = json.dumps(release["manifest"]).encode()
+    release["metadata"].update(size=len(manifest), sha256=sha256(manifest).hexdigest())
+    return release
