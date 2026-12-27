@@ -80,18 +80,22 @@ def repository_key(repository):
 
 def is_version_range(tag):
     # Skip package prefixes. Wildcard text in prerelease or build metadata is literal.
-    for part in tag.lower().split("-"):
-        core, plus, _ = part.removeprefix("v").partition("+")
-        major, *rest = core.split(".")
+    release, plus, metadata = tag.lower().partition("+")
+    parts = release.split("-")
+    for index, part in enumerate(parts):
+        is_last = index == len(parts) - 1
+        core = part.removeprefix("v")
+        components = core.split(".")
+        if is_last and plus and not metadata and all(n.isdigit() for n in components):
+            return True
+        major, *rest = components
         if rest:
             if major.isdigit():
-                return "x" in rest or (bool(plus) and core.endswith("."))
+                return "x" in rest or (is_last and bool(plus) and core.endswith("."))
             if major == "x" and all(n.isdigit() or n == "x" for n in rest):
                 return True
-        elif major == "x" and "-" not in tag:
+        elif is_last and major == "x":
             return True
-        if plus:
-            break
     return False
 
 
