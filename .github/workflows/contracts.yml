@@ -15,3 +15,4 @@ jobs:
           version: "0.13.13"
       - run: uv sync --locked --python 3.12
       - run: uv run --locked --offline python -m unittest -v
+      - run: uv run --locked --offline python indexes.py --check
