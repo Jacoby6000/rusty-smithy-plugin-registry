@@ -77,7 +77,8 @@ and all candidate fields as untrusted data when preparing summaries or logs.
   256 MiB per payload and 512 MiB of distinct payloads per candidate.
   Payloads stream in chunks of at most 64 KiB. Only asset downloads can
   redirect, at most three times, to the HTTPS GitHub CDN hosts listed in
-  `CDNS`. Signed URLs stay out of the evidence.
+  `CDNS`. Require one `Location` per redirect; reject raw commas, spaces
+  and control characters. Signed URLs stay out of the evidence.
 
 ## Retry and review
 
@@ -105,8 +106,12 @@ uv run --locked --offline python -m unittest -v test_release_verifier
 After `uv sync --locked`, tests need no credentials or network.
 `transport=` accepts a trusted single-GET callable `(url, *, headers, timeout)`
 returning a context manager with `status`, `headers` and `read(n)`.
-It must leave redirects to the verifier. [Fixtures](../test_release_verifier.py)
-also exercise the default HTTP adapter with a simulated HTTPS connection.
+`headers.items()` must expose every field as a string pair, including repeats.
+Field names are case-insensitive. Leave redirects to the verifier and return
+body bytes with any chunk framing removed. The verifier accepts only identity
+content encoding and either a single `Content-Length`, chunked transfer or
+EOF framing. [Fixtures](../test_release_verifier.py) also exercise the default
+HTTP adapter with a simulated HTTPS connection.
 
 The [reference selector](https://github.com/Chiv2-Community/zero-infra-mod-registry/blob/c49f0850b91c8cfc6cdae0e147aa7207fa36d98d/packages/mod-registry-registration-core/src/mod_registry_registration_core/release_assets.py)
 ([GPL-3.0](https://github.com/Chiv2-Community/zero-infra-mod-registry/blob/c49f0850b91c8cfc6cdae0e147aa7207fa36d98d/LICENSE))

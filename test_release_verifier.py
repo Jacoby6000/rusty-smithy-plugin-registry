@@ -27,9 +27,9 @@ MODEL = "/releases/assets/301"
 CDN = "https://release-assets.githubusercontent.com/download?signature=secret"
 
 
-def http_response(body, *headers):
+def http_response(body, *headers, status=200):
     sock = Mock()
-    head = "\r\n".join(("HTTP/1.1 200 OK", *headers, "", ""))
+    head = "\r\n".join((f"HTTP/1.1 {status} Test", *headers, "", ""))
     sock.makefile.return_value = BytesIO(head.encode("ascii") + body)
     result = HTTPResponse(sock)
     result.begin()
@@ -457,6 +457,53 @@ class ReleaseTests(unittest.TestCase):
 
 
 class TransportTests(unittest.TestCase):
+    def test_ambiguous_http_framing_stops_before_read(self):
+        for headers in (
+            ("Content-Length: 14", "content-length: 15"),
+            ("content-length: 15", "Content-Length: 14"),
+            ("Content-Length: 14", "Content-Length: 14"),
+            ("Content-Length: 14, 14",),
+            ("transfer-encoding: chunked", "Content-Length: 14"),
+            ("Transfer-Encoding: gzip",),
+            ("Transfer-Encoding: chunked", "transfer-encoding: gzip"),
+            ("Content-Encoding: identity", "content-encoding: gzip"),
+        ):
+            with self.subTest(headers=headers):
+                api = GitHub()
+                response = http_response(api.routes[MODEL] + b"!", *headers)
+                api.routes[MODEL] = lambda response=response: response
+                with (
+                    patch.object(response, "read", wraps=response.read) as read,
+                    self.assertRaises(ValueError),
+                ):
+                    api.verify()
+                read.assert_not_called()
+                self.assertEqual(api.paths().count(MODEL), 1)
+
+    def test_chunked_http_download(self):
+        api = GitHub()
+        data = api.routes[MODEL]
+        body = f"{len(data):x}\r\n".encode() + data + b"\r\n0\r\n\r\n"
+        api.routes[MODEL] = lambda: http_response(
+            body, "Transfer-Encoding: Chunked", "Content-Encoding: Identity"
+        )
+        self.assertEqual(api.verify(), PACKAGE)
+
+    def test_mapping_headers_reject_ambiguous_or_unexpected_framing(self):
+        for headers in (
+            {"Content-Length": "14", "content-length": "15"},
+            {"content-length": None},
+            {"content-length": "14", "transfer-encoding": "chunked"},
+            {"transfer-encoding": "gzip, chunked"},
+            {"content-encoding": "gzip"},
+        ):
+            with self.subTest(headers=headers):
+                api = GitHub()
+                data = api.routes[MODEL]
+                api.routes[MODEL] = lambda data=data, headers=headers: Response(data, **headers)
+                with self.assertRaises(ValueError):
+                    api.verify()
+
     def test_real_adapter_streams_and_strips_credentials_on_redirect(self):
         api = GitHub()
         data = api.routes[MODEL]
@@ -507,6 +554,40 @@ class TransportTests(unittest.TestCase):
                 if url.endswith("/loop"):
                     api.routes[url] = api.routes[META]
                 api.verify(token="token")
+
+    def test_lowercase_location_redirect_strips_credentials(self):
+        api = GitHub()
+        api.routes[CDN] = api.routes[MODEL]
+        api.routes[MODEL] = lambda: Response(status=302, location=CDN)
+        self.assertEqual(api.verify(token="token"), PACKAGE)
+        self.assertEqual(api.paths().count(CDN), 1)
+        for path, headers, _ in api.calls:
+            if path == CDN:
+                self.assertNotIn("Authorization", headers)
+
+    def test_ambiguous_location_stops_before_redirect(self):
+        for redirect in (
+            lambda: http_response(b"", f"Location: {CDN}", f"Location: {CDN}", status=302),
+            lambda: Response(status=302, Location=CDN, location=CDN + "2"),
+            lambda: Response(status=302, Location=f"{CDN},{CDN}"),
+            lambda: Response(status=302, Location=f"{CDN}\r\n {CDN}"),
+        ):
+            with self.subTest(redirect=redirect):
+                api = GitHub()
+                api.routes[MODEL] = redirect
+                with self.assertRaises(ValueError):
+                    api.verify(token="token")
+                self.assertEqual(api.paths()[-1], MODEL)
+
+    @patch.object(verifier.time, "sleep")
+    def test_lowercase_retry_after_stops_before_retry(self, sleep):
+        api = GitHub()
+        responses = [Response(api.routes[MODEL]), Response(status=503, **{"retry-after": "60"})]
+        api.routes[MODEL] = responses.pop
+        with self.assertRaisesRegex(ValueError, "503"):
+            api.verify()
+        self.assertEqual(api.paths().count(MODEL), 1)
+        sleep.assert_not_called()
 
     @patch.object(verifier.time, "sleep")
     def test_retry_after_stops_before_redirect(self, sleep):

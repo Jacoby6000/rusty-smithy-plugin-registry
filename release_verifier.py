@@ -42,16 +42,47 @@ def https_get(url, *, headers, timeout):
         connection.close()
 
 
-def _measure(response, limit, expected, keep):
-    length = response.headers.get("Content-Length")
-    if length is not None:
-        if not re.fullmatch("[0-9]+", length) or int(length) > limit:
-            raise ValueError("invalid or excessive Content-Length")
-        if expected is not None and int(length) != expected:
-            raise ValueError("Content-Length disagrees with GitHub size")
-        expected = int(length)
-    if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+def _response_headers(headers):
+    # HTTPMessage.items() retains repeated fields, including separate Link lines.
+    fields = {}
+    for name, value in headers.items():
+        if not isinstance(value, str):
+            raise TypeError("expected a string response header value")
+        fields.setdefault(name.lower(), []).append(value)
+    return fields
+
+
+def _single_header(headers, name, default=None):
+    values = headers.get(name.lower(), ())
+    if len(values) > 1:
+        raise ValueError(f"duplicate {name}")
+    return values[0] if values else default
+
+
+def _content_length(headers):
+    length = _single_header(headers, "Content-Length")
+    transfer = _single_header(headers, "Transfer-Encoding")
+    if transfer is not None:
+        if length is not None:
+            raise ValueError("Transfer-Encoding with Content-Length")
+        if transfer.lower() != "chunked":
+            raise ValueError("unexpected transfer encoding")
+    if _single_header(headers, "Content-Encoding", "identity").lower() != "identity":
         raise ValueError("unexpected content encoding")
+    if length is None:
+        return None
+    if not re.fullmatch("[0-9]+", length):
+        raise ValueError("invalid Content-Length")
+    return int(length)
+
+
+def _measure(response, length, limit, expected, keep):
+    if length is not None:
+        if length > limit:
+            raise ValueError("excessive Content-Length")
+        if expected is not None and length != expected:
+            raise ValueError("Content-Length disagrees with GitHub size")
+        expected = length
     digest = sha256()
     size = 0
     data = bytearray()
@@ -90,15 +121,19 @@ class _GitHub:
                             headers["Authorization"] = f"Bearer {self.token}"
                     with self.transport(url, headers=headers, timeout=TIMEOUT) as response:
                         status = response.status
+                        fields = _response_headers(response.headers)
+                        length = _content_length(fields)
                         if status == 200:
-                            proof, raw = _measure(response, limit, expected, keep)
-                            return proof, raw, response.headers
-                        if "Retry-After" in response.headers:
+                            proof, raw = _measure(response, length, limit, expected, keep)
+                            return proof, raw, fields
+                        if "retry-after" in fields:
                             raise ValueError(
                                 f"{path or 'repository'}: GitHub HTTP {status} with Retry-After"
                             )
                         if status in (301, 302, 303, 307, 308) and accept == OCTETS:
-                            url = response.headers.get("Location", "")
+                            url = _single_header(fields, "Location", "")
+                            if re.search(r"[,\x00-\x20\x7f]", url):
+                                raise ValueError("unsafe asset redirect")
                             parts = urlsplit(url)
                             if parts.scheme != "https" or parts.netloc not in CDNS:
                                 raise ValueError("unsafe asset redirect")
@@ -219,9 +254,8 @@ def _paged_assets(client, release_id):
             raise ValueError("invalid or excessive GitHub asset list")
         yield from rows
         if len(rows) < 100:
-            # HTTPMessage.items() preserves repeated Link fields. Never follow their URLs.
-            for name, value in headers.items():
-                if name.lower() == "link" and not _FINAL_LINKS.fullmatch(value):
+            for value in headers.get("link", ()):
+                if not _FINAL_LINKS.fullmatch(value):
                     raise ValueError("incomplete GitHub asset list")
             return
 
