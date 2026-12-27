@@ -10,6 +10,7 @@ import os
 from contracts import parse
 from release_verifier import verify_release
 
+
 def candidate(request_bytes, reviewed_package_bytes):
     packages = {}
     for raw in reviewed_package_bytes:
@@ -19,7 +20,8 @@ def candidate(request_bytes, reviewed_package_bytes):
             raise ValueError(f"duplicate package: {key}")
         packages[key] = package
     return verify_release(
-        parse("request", request_bytes), packages,
+        parse("request", request_bytes),
+        packages,
         token=os.environ.get("REGISTRY_READ_TOKEN"),
     )
 ```
