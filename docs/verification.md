@@ -41,6 +41,10 @@ and all candidate fields as untrusted data when preparing summaries or logs.
 
 ## Evidence and limits
 
+- [Exact tag cases](../fixtures/exact-tags.json) apply to requests, dependencies,
+  package records and search results. Reject wildcards in the version, including
+  `rust-v1.2.x-beta` and `1.2.x+build`. Preserve literal `x` in package names,
+  prerelease text and build metadata (`x-v1.2.3`, `1.2.3-x.x.x`, `1.2.3+build.x`).
 - Resolve the public repository and [release by tag](https://docs.github.com/en/rest/releases/releases#get-a-release-by-tag-name).
   Reject redirects for API metadata, drafts and mismatched identities.
   Published prereleases qualify. Resolve `refs/tags/<tag>` directly, peeling

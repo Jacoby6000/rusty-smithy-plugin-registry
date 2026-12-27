@@ -78,12 +78,32 @@ def repository_key(repository):
     return repository
 
 
+def is_version_range(tag):
+    # Skip package prefixes. Wildcard text in prerelease or build metadata is literal.
+    for part in tag.lower().split("-"):
+        core, plus, _ = part.removeprefix("v").partition("+")
+        major, *rest = core.split(".")
+        if rest:
+            if major.isdigit():
+                return "x" in rest or (bool(plus) and core.endswith("."))
+            if major == "x" and all(n.isdigit() or n == "x" for n in rest):
+                return True
+        elif major == "x" and "-" not in tag:
+            return True
+        if plus:
+            break
+    return False
+
+
 def coordinate(record):
     repository = repository_key(record["repository"])
     tag = record["tag"]
-    suffix = tag.rsplit("-", 1)[-1].lower().removeprefix("v").split(".")
-    wildcard = suffix[0].isdigit() and any(part in ("x", "+") for part in suffix[1:])
-    if tag.lower() == "latest" or ".." in tag or tag.endswith((".", ".lock")) or wildcard:
+    if (
+        tag.lower() == "latest"
+        or ".." in tag
+        or tag.endswith((".", ".lock"))
+        or is_version_range(tag)
+    ):
         raise ValueError("expected an exact release tag")
     return repository, tag
 

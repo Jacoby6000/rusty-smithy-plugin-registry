@@ -9,8 +9,6 @@ from hashlib import sha1, sha256
 from http.client import HTTPException, HTTPSConnection, IncompleteRead
 from urllib.parse import quote, urlsplit
 
-from jsonschema import ValidationError
-
 import contracts
 
 API = "https://api.github.com"
@@ -343,9 +341,7 @@ def _verify(client, repository, tag, packages):
         "repositoryId": source.repository_id,
         "releases": [release],
     }
-    contracts.validators()["package"].validate(candidate)
-    contracts.check_strings(candidate)
-    contracts.check_package(candidate)
+    contracts.validate("package", candidate)
     return candidate
 
 
@@ -355,11 +351,8 @@ def verify_release(request, packages, *, token=None, transport=https_get):
     Return a one-release package. Raise ValueError on failure; never update history.
     """
     try:
-        contracts.check_strings(request)
-        contracts.validators()["request"].validate(request)
-        repository, tag = contracts.coordinate(request)
-        return _verify(_GitHub(repository, token, transport), repository, tag, packages)
-    except ValidationError as error:
-        raise ValueError(f"{error.json_path}: {error.message}") from error
+        contracts.validate("request", request)
+        repository = request["repository"].lower()
+        return _verify(_GitHub(repository, token, transport), repository, request["tag"], packages)
     except (KeyError, TypeError, AttributeError, RecursionError) as error:
         raise ValueError("invalid or incomplete GitHub response or document") from error
