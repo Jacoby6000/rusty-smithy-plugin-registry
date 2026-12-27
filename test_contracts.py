@@ -111,6 +111,8 @@ class ManifestTests(unittest.TestCase):
 
     def test_documentation_requires_a_host_and_valid_port(self):
         for url in (
+            "https://<invalid>/",
+            "https://bad%zz.com/",
             "https://?q=x",
             "https://example.com:bogus/",
             "https://example.com:65536/",
@@ -188,6 +190,25 @@ class ReviewTests(unittest.TestCase):
         self.package["releases"].append(deepcopy(self.release))
         with self.assertRaisesRegex(ValueError, "duplicate tag"):
             check("package", self.package)
+
+    def test_self_dependency_at_any_tag(self):
+        for tag in ("tools-v1.2.3", "old"):
+            self.release["manifest"]["dependencies"] = [{"repository": "Example/TOOLS", "tag": tag}]
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "self-dependency"):
+                check("package", self.package)
+
+    def test_plugin_ids_are_portable_output_directories(self):
+        for name in ("CON", "NUL.json", "tool."):
+            manifest = json.loads(MANIFEST)
+            manifest["plugins"][0]["name"] = name
+            index = json.loads(SEARCH)
+            index["releases"][0]["plugins"] = {name: ["x86_64-unknown-linux-gnu"]}
+            for kind, doc in (("release", manifest), ("search", index)):
+                with (
+                    self.subTest(name=name, kind=kind),
+                    self.assertRaisesRegex(ValueError, "directory"),
+                ):
+                    check(kind, doc)
 
     def test_request_and_search_point_to_same_release(self):
         request = parse("request", REQUEST)

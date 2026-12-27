@@ -6,6 +6,7 @@ import re
 from datetime import datetime
 from functools import cache
 from hashlib import sha256
+from ipaddress import IPv6Address
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -13,6 +14,7 @@ from jsonschema import Draft202012Validator, ValidationError
 from referencing import Registry, Resource
 
 DEVICE = re.compile(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])", re.ASCII | re.IGNORECASE)
+DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.ASCII | re.IGNORECASE)
 
 
 @cache
@@ -79,12 +81,27 @@ def coordinate(record):
     return repository, tag
 
 
-def advertised_assets(manifest):
+def valid_host(host):
+    if not host or "%" in host:
+        return False
+    if ":" in host:
+        IPv6Address(host)
+        return True
+    name = host.encode("idna").decode("ascii").removesuffix(".")
+    return len(name) <= 253 and all(DNS_LABEL.fullmatch(part) for part in name.split("."))
+
+
+def check_plugin_name(name):
+    if name.endswith(".") or DEVICE.fullmatch(name.split(".")[0]):
+        raise ValueError(f"invalid plugin directory: {name}")
+
+
+def advertised_assets(manifest, repository=None):
     """Index declarations, allowing two commands to use the same executable."""
     if "documentation" in manifest:
         url = urlsplit(manifest["documentation"])
         if (
-            not url.hostname
+            not valid_host(url.hostname)
             or url.username is not None
             or url.port == 0
             or url.netloc.endswith(":")
@@ -95,6 +112,8 @@ def advertised_assets(manifest):
     dependencies = set()
     for dependency in manifest.get("dependencies", []):
         repo, _ = coordinate(dependency)
+        if repository is not None and repo == repository.lower():
+            raise ValueError(f"self-dependency on {repo}")
         if repo in dependencies:
             raise ValueError(f"multiple dependencies on {repo}")
         dependencies.add(repo)
@@ -119,6 +138,7 @@ def advertised_assets(manifest):
         models.add(model["asset"])
     for plugin in manifest.get("plugins", []):
         name = plugin["name"]
+        check_plugin_name(name)
         if name in names:
             raise ValueError(f"duplicate plugin: {name}")
         names.add(name)
@@ -142,7 +162,7 @@ def check_package(package):
         versions.add(version)
         releases.add(release["releaseId"])
         datetime.fromisoformat(release["publishedAt"])
-        expected = advertised_assets(manifest)
+        expected = advertised_assets(manifest, repo)
         records = release["assets"]
         if len(records) != len(expected) or {a["asset"]: a["sha256"] for a in records} != expected:
             raise ValueError("verified assets must match the manifest exactly")
@@ -162,6 +182,8 @@ def check_search(index):
     tags, versions = set(), set()
     for entry in index["releases"]:
         datetime.fromisoformat(entry["publishedAt"])
+        for plugin in entry["plugins"]:
+            check_plugin_name(plugin)
         repo, tag = coordinate(entry)
         repo_id = entry["repositoryId"]
         if (
