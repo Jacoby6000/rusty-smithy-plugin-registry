@@ -3,8 +3,9 @@
 import argparse
 import json
 import os
+import shutil
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
 
 from contracts import parse
 
@@ -28,16 +29,17 @@ def load_packages(root):
     packages = {}
     ids = set()
     for path in files(root):
-        if path == root / ".gitkeep" and not path.stat().st_size:
+        relative = path.relative_to(root).as_posix()
+        if relative == ".gitkeep" and not path.stat().st_size:
             continue
-        if path.suffix != ".json" or len(path.relative_to(root).parts) != 2:
+        if path.suffix != ".json" or relative.count("/") != 1:
             raise ValueError(f"unexpected registry path: {path}")
         try:
             package = parse("package", path.read_bytes())
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
         key = package["repository"].lower()
-        if path != root / f"{key}.json":
+        if relative != f"{key}.json":
             raise ValueError(f"{path}: expected {key}.json")
         if package["repositoryId"] in ids:
             raise ValueError(f"{path}: duplicate repository ID")
@@ -105,22 +107,29 @@ def update(root, *, check):
         )
         raise ValueError(f"stale plugin_db: {', '.join(changed)}")
 
-    # Replace only the generated tree. Keep the previous snapshot until the new one is ready.
-    with TemporaryDirectory(dir=root) as directory:
-        stage = Path(directory) / "new"
-        old = Path(directory) / "previous"
+    # Automatic cleanup would delete the backup if rollback failed.
+    directory = Path(mkdtemp(dir=root, prefix=".plugin_db-"))
+    stage = directory / "new"
+    old = directory / "previous"
+    try:
         for name, data in expected.items():
             path = stage / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        if target.exists():
-            os.rename(target, old)
         try:
+            if target.exists():
+                os.rename(target, old)
             os.rename(stage, target)
-        except OSError:
-            if old.exists():
+        finally:
+            if old.exists() and not os.path.lexists(target):
                 os.rename(old, target)
-            raise
+        if old.exists():
+            shutil.rmtree(old)
+    finally:
+        if stage.exists():
+            shutil.rmtree(stage)
+        if not old.exists():
+            directory.rmdir()
 
 
 if __name__ == "__main__":

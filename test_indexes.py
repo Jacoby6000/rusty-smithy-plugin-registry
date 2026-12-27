@@ -2,8 +2,9 @@ import json
 import os
 import unittest
 from copy import deepcopy
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from contracts import parse
@@ -37,8 +38,9 @@ class IndexTests(unittest.TestCase):
         path.write_text(json.dumps(package), encoding="utf-8")
         return path
 
-    def snapshot(self):
-        return {p.relative_to(self.db): p.read_bytes() for p in files(self.db)}
+    def snapshot(self, directory=None):
+        directory = directory or self.db
+        return {p.relative_to(directory): p.read_bytes() for p in files(directory)}
 
     def test_empty_catalog_and_missing_input(self):
         update(self.root, check=False)
@@ -128,6 +130,26 @@ class IndexTests(unittest.TestCase):
             update(self.root, check=True)
         self.assertEqual(before, self.snapshot())
 
+    def test_windows_paths_require_exact_case(self):
+        class RegistryPath(PureWindowsPath):
+            def read_bytes(self):
+                return EXAMPLE.read_bytes()
+
+            def stat(self):
+                return SimpleNamespace(st_size=0)
+
+        root = RegistryPath("registry")
+        for name, message in (
+            ("Example/Tools.json", "expected example/tools"),
+            (".GitKeep", "unexpected registry path"),
+        ):
+            with (
+                self.subTest(name=name),
+                patch("indexes.files", return_value=[root / name]),
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                load_packages(root)
+
     def test_symlinks_cannot_escape_source_or_output(self):
         update(self.root, check=False)
         for directory in (self.source, self.db):
@@ -138,20 +160,51 @@ class IndexTests(unittest.TestCase):
                     update(self.root, check=False)
                 link.unlink()
 
-    def test_failed_replacement_restores_previous_database(self):
+    def assert_restored(self, error, *, after_backup=False):
         update(self.root, check=False)
         self.write(self.package)
         before = self.snapshot()
         rename_path = os.rename
 
         def interrupt(source, destination):
-            if source.name == "new":
-                raise OSError("interrupted")
+            if not after_backup and source.name == "new":
+                raise error("interrupted")
             rename_path(source, destination)
+            if after_backup and source == self.db:
+                raise error("interrupted")
 
         with (
             patch("indexes.os.rename", side_effect=interrupt),
-            self.assertRaisesRegex(OSError, "interrupted"),
+            self.assertRaisesRegex(error, "interrupted"),
         ):
             update(self.root, check=False)
         self.assertEqual(before, self.snapshot())
+        self.assertEqual(set(self.root.iterdir()), {self.source, self.db})
+
+    def test_failed_replacement_restores_previous_database(self):
+        self.assert_restored(OSError)
+
+    def test_interrupt_after_backup_restores_previous_database(self):
+        self.assert_restored(KeyboardInterrupt, after_backup=True)
+
+    def test_interrupt_during_install_restores_previous_database(self):
+        self.assert_restored(KeyboardInterrupt)
+
+    def test_failed_rollback_preserves_previous_database(self):
+        update(self.root, check=False)
+        self.write(self.package)
+        before = self.snapshot()
+        rename_path = os.rename
+
+        def fail_install_and_restore(source, destination):
+            if destination == self.db:
+                raise OSError(f"cannot move {source.name}")
+            rename_path(source, destination)
+
+        with (
+            patch("indexes.os.rename", side_effect=fail_install_and_restore),
+            self.assertRaisesRegex(OSError, "cannot move previous"),
+        ):
+            update(self.root, check=False)
+        (backup,) = self.root.glob("*/previous")
+        self.assertEqual(before, self.snapshot(backup))
