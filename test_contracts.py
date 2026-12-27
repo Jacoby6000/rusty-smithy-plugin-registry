@@ -1,0 +1,280 @@
+import json
+import unittest
+from copy import deepcopy
+from hashlib import sha256
+from pathlib import Path
+
+from contracts import parse, verify_metadata
+
+EXAMPLES = Path(__file__).parent / "examples"
+MANIFEST = (EXAMPLES / "rusty-smithy.json").read_bytes()
+PACKAGE = (EXAMPLES / "package.json").read_bytes()
+REQUEST = (EXAMPLES / "request.json").read_bytes()
+SEARCH = (EXAMPLES / "search-index.json").read_bytes()
+
+
+def check(kind, value):
+    return parse(kind, json.dumps(value).encode())
+
+
+class ManifestTests(unittest.TestCase):
+    def test_combined_manifest_and_distinct_advertised_ids(self):
+        manifest = parse("release", MANIFEST)
+        self.assertEqual([p["name"] for p in manifest["plugins"]], ["report", "check-service"])
+        self.assertEqual(
+            manifest["plugins"][0]["args"], ["--settings", "{settings}", "--output", "{output}"]
+        )
+
+    def test_model_only_and_binary_only(self):
+        for field in ("plugins", "models"):
+            with self.subTest(omit=field):
+                data = json.loads(MANIFEST)
+                del data[field]
+                check("release", data)
+
+    def test_required_fields_and_closed_objects(self):
+        for field in ("schemaVersion", "name", "version", "authors", "description"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                data = json.loads(MANIFEST)
+                del data[field]
+                check("release", data)
+        for change in (
+            {"models": [], "plugins": []},
+            {"authors": []},
+            {"setup": ["make"]},
+            {"schemaVersion": 2},
+            {"version": "latest"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check("release", json.loads(MANIFEST) | change)
+
+    def test_invalid_plugin(self):
+        for change in (
+            {"name": "report::alias"},
+            {"name": "check-service"},
+            {"targets": {}},
+            {"protocol": "other"},
+            {"args": ["{shell}"]},
+            {"args": ["--out={output}"]},
+            {"args": "run"},
+            {"setup": "make"},
+            {"name": "bad\n"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                data = json.loads(MANIFEST)
+                data["plugins"][0].update(change)
+                check("release", data)
+
+    def test_duplicate_json_keys_and_non_integer_numbers(self):
+        for change in (
+            b'"schemaVersion":2,"schemaVersion":1',
+            b'"schemaVersion":1.0',
+            b'"schemaVersion":NaN',
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                parse("release", MANIFEST.replace(b'"schemaVersion": 1', change))
+
+    def test_invalid_or_conflicting_asset(self):
+        for change in (
+            {"asset": "../a.smithy"},
+            {"asset": "dir\\a.json"},
+            {"asset": "/a.jar"},
+            {"asset": "rusty-smithy.json"},
+            {"asset": "a.sh"},
+            {"sha256": "A" * 64},
+            {"sha256": "a" * 63},
+            {"url": "https://example.org/a.jar"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                data = json.loads(MANIFEST)
+                data["models"][0].update(change)
+                check("release", data)
+        data = json.loads(MANIFEST)
+        data["plugins"][1]["targets"]["x86_64-unknown-linux-gnu"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "conflicting asset"):
+            check("release", data)
+
+    def test_explicit_dependency_per_repository(self):
+        data = json.loads(MANIFEST)
+        data["dependencies"] = [{"repository": "Example/Models", "tag": "v1"}]
+        check("release", data)
+        data["dependencies"].append({"repository": "example/models", "tag": "v2"})
+        with self.assertRaisesRegex(ValueError, "multiple dependencies"):
+            check("release", data)
+
+    def test_portable_asset_names(self):
+        for name in ("NUL.smithy", "con.jar", "Com1.json", "lpt9.more.json", "AUX.jar"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "reserved asset"):
+                data = json.loads(MANIFEST)
+                data["models"][0]["asset"] = name
+                check("release", data)
+
+    def test_documentation_requires_a_host_and_valid_port(self):
+        for url in (
+            "https://<invalid>/",
+            "https://bad%zz.com/",
+            "https://?q=x",
+            "https://example.com:bogus/",
+            "https://example.com:65536/",
+            "https://user@example.org/",
+            "https://example.org:0",
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                check("release", json.loads(MANIFEST) | {"documentation": url})
+        check("release", json.loads(MANIFEST) | {"documentation": "https://example.org:443/docs"})
+
+
+class ReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.package = parse("package", PACKAGE)
+        self.release = self.package["releases"][0]
+
+    def test_example_assets_match_measured_bytes(self):
+        fixtures = {
+            "traits.smithy": b"example model\n",
+            "report-linux": b"example executable\n",
+            "report-arm": b"example arm executable\n",
+        }
+        for record in self.release["assets"]:
+            raw = fixtures[record["asset"]]
+            self.assertEqual(record["size"], len(raw))
+            self.assertEqual(record["sha256"], sha256(raw).hexdigest())
+
+    def test_release_asset_wins_even_when_invalid(self):
+        verify_metadata(self.release, uploaded=MANIFEST, tagged=b"bad")
+        for uploaded in (b"", b"bad", MANIFEST + b" ", None):
+            with self.subTest(uploaded=uploaded), self.assertRaises(ValueError):
+                verify_metadata(self.release, uploaded=uploaded, tagged=MANIFEST)
+
+    def test_tag_fallback_records_commit_and_requires_absent_asset(self):
+        self.release["metadata"] = {
+            "commit": "a" * 40,
+            "size": len(MANIFEST),
+            "sha256": sha256(MANIFEST).hexdigest(),
+        }
+        check("package", self.package)
+        verify_metadata(self.release, uploaded=None, tagged=MANIFEST)
+        with self.assertRaisesRegex(ValueError, "provenance"):
+            verify_metadata(self.release, uploaded=MANIFEST, tagged=MANIFEST)
+        with self.assertRaisesRegex(ValueError, "missing"):
+            verify_metadata(self.release, uploaded=None, tagged=None)
+
+    def test_embedded_manifest_must_match_bytes(self):
+        self.release["manifest"]["description"] = "changed"
+        with self.assertRaisesRegex(ValueError, "differs"):
+            verify_metadata(self.release, uploaded=MANIFEST, tagged=None)
+
+    def test_verified_asset_coverage_and_identity(self):
+        for change in (
+            {"assetId": 300},
+            {"sha256": "0" * 64},
+            {"size": 0},
+            {"url": "https://api.github.com/repos/other/tools/releases/assets/301"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                example = deepcopy(self.package)
+                example["releases"][0]["assets"][0].update(change)
+                check("package", example)
+        self.release["assets"].pop()
+        with self.assertRaisesRegex(ValueError, "match the manifest"):
+            check("package", self.package)
+
+    def test_withdrawal_requires_advisory(self):
+        self.release["status"] = "withdrawn"
+        with self.assertRaises(ValueError):
+            check("package", self.package)
+        self.release["advisory"] = "Upstream removed an asset."
+        check("package", self.package)
+
+    def test_duplicate_versions(self):
+        self.package["releases"].append(deepcopy(self.release))
+        with self.assertRaisesRegex(ValueError, "duplicate tag"):
+            check("package", self.package)
+
+    def test_self_dependency_at_any_tag(self):
+        for tag in ("tools-v1.2.3", "old"):
+            self.release["manifest"]["dependencies"] = [{"repository": "Example/TOOLS", "tag": tag}]
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "self-dependency"):
+                check("package", self.package)
+
+    def test_plugin_ids_are_portable_output_directories(self):
+        for name in ("CON", "NUL.json", "tool."):
+            manifest = json.loads(MANIFEST)
+            manifest["plugins"][0]["name"] = name
+            index = json.loads(SEARCH)
+            index["releases"][0]["plugins"] = {name: ["x86_64-unknown-linux-gnu"]}
+            for kind, doc in (("release", manifest), ("search", index)):
+                with (
+                    self.subTest(name=name, kind=kind),
+                    self.assertRaisesRegex(ValueError, "directory"),
+                ):
+                    check(kind, doc)
+
+    def test_request_and_search_point_to_same_release(self):
+        request = parse("request", REQUEST)
+        row = parse("search", SEARCH)["releases"][0]
+        self.assertEqual(request["repository"], self.package["repository"])
+        self.assertEqual(request["tag"], self.release["tag"])
+        for key in ("repository", "tag"):
+            self.assertEqual(row[key], request[key])
+        self.assertEqual(row["repositoryId"], self.package["repositoryId"])
+        self.assertEqual(
+            row["plugins"],
+            {p["name"]: sorted(p["targets"]) for p in self.release["manifest"]["plugins"]},
+        )
+        for key in ("authors", "version", "description", "name", "keywords", "languages"):
+            self.assertEqual(row[key], self.release["manifest"][key])
+
+    def test_exact_tags_and_length_limits(self):
+        for tag in ("v1.LOCK", "rust-v0.1.0", "Release_1.0-RC2+Build", "a" * 255):
+            with self.subTest(tag=tag):
+                data = json.loads(REQUEST) | {"tag": tag, "repository": "a" * 39 + "/" + "r" * 100}
+                self.assertEqual(check("request", data), data)
+
+    def test_request_excludes_mutable_selectors_and_unsafe_paths(self):
+        for tag in (
+            "",
+            "LATEST",
+            "v1..2",
+            "v1.*",
+            "main.lock",
+            "x/y",
+            "v1\n",
+            "1.x",
+            "v1.2.X",
+            "rust-v1.2.x",
+            "1.+",
+            "a" * 256,
+        ):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                check("request", json.loads(REQUEST) | {"tag": tag})
+        for repository in (
+            "example/..",
+            "example/.",
+            "https://github.com/example/tools",
+            "example/nul",
+            "COM9/tools",
+            "owner/repo.GIT",
+            "example-/tools",
+            "a--b/tools",
+            "a" * 40 + "/tools",
+            "example/" + "r" * 101,
+        ):
+            with self.subTest(repository=repository), self.assertRaises(ValueError):
+                check("request", json.loads(REQUEST) | {"repository": repository})
+
+    def test_search_key_folds_repository_case_only(self):
+        index = json.loads(SEARCH)
+        index["releases"].append(index["releases"][0] | {"repository": "Example/Tools"})
+        with self.assertRaisesRegex(ValueError, "duplicate search result"):
+            check("search", index)
+        index["releases"][1].update(tag="Tools-v1.2.3")
+        with self.assertRaisesRegex(ValueError, "duplicate search result"):
+            check("search", index)
+        index["releases"][1].update(version="1.2.4")
+        check("search", index)
+        for change in ({"repositoryId": 101}, {"repository": "other/tools"}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "identity"):
+                edited = deepcopy(index)
+                edited["releases"][1].update(change)
+                check("search", edited)
