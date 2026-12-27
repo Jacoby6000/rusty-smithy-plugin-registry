@@ -63,9 +63,18 @@ def coordinate(record):
     repository = record["repository"].lower()
     tag = record["tag"]
     owner, name = repository.split("/")
-    if name in (".", "..") or DEVICE.fullmatch(owner) or DEVICE.fullmatch(name.split(".")[0]):
+    if (
+        owner.endswith("-")
+        or "--" in owner
+        or name in (".", "..")
+        or name.endswith(".git")
+        or DEVICE.fullmatch(owner)
+        or DEVICE.fullmatch(name.split(".")[0])
+    ):
         raise ValueError("invalid repository")
-    if tag.lower() == "latest" or ".." in tag or tag.lower().endswith((".", ".lock")):
+    suffix = tag.rsplit("-", 1)[-1].lower().removeprefix("v").split(".")
+    wildcard = suffix[0].isdigit() and any(part in ("x", "+") for part in suffix[1:])
+    if tag.lower() == "latest" or ".." in tag or tag.endswith((".", ".lock")) or wildcard:
         raise ValueError("expected an exact release tag")
     return repository, tag
 

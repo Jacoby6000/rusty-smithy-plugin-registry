@@ -204,8 +204,27 @@ class ReviewTests(unittest.TestCase):
         for key in ("authors", "version", "description", "name", "keywords", "languages"):
             self.assertEqual(row[key], self.release["manifest"][key])
 
+    def test_exact_tags_and_length_limits(self):
+        for tag in ("v1.LOCK", "rust-v0.1.0", "Release_1.0-RC2+Build", "a" * 255):
+            with self.subTest(tag=tag):
+                data = json.loads(REQUEST) | {"tag": tag, "repository": "a" * 39 + "/" + "r" * 100}
+                self.assertEqual(check("request", data), data)
+
     def test_request_excludes_mutable_selectors_and_unsafe_paths(self):
-        for tag in ("", "LATEST", "v1..2", "v1.*", "main.lock", "X.LOCK", "x/y", "v1\n"):
+        for tag in (
+            "",
+            "LATEST",
+            "v1..2",
+            "v1.*",
+            "main.lock",
+            "x/y",
+            "v1\n",
+            "1.x",
+            "v1.2.X",
+            "rust-v1.2.x",
+            "1.+",
+            "a" * 256,
+        ):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 check("request", json.loads(REQUEST) | {"tag": tag})
         for repository in (
@@ -214,6 +233,11 @@ class ReviewTests(unittest.TestCase):
             "https://github.com/example/tools",
             "example/nul",
             "COM9/tools",
+            "owner/repo.GIT",
+            "example-/tools",
+            "a--b/tools",
+            "a" * 40 + "/tools",
+            "example/" + "r" * 101,
         ):
             with self.subTest(repository=repository), self.assertRaises(ValueError):
                 check("request", json.loads(REQUEST) | {"repository": repository})
