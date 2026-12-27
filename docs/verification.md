@@ -1,0 +1,101 @@
+# Verify one GitHub release
+
+Use [`verify_release`](../release_verifier.py) in a trusted, read-only step.
+It returns a [v1 package](v1.md) with **one** active release or raises
+`ValueError`. It never installs, unpacks, imports or runs publisher code.
+
+```python
+import os
+
+from contracts import parse
+from release_verifier import verify_release
+
+def candidate(request_bytes, reviewed_package_bytes):
+    packages = {}
+    for raw in reviewed_package_bytes:
+        package = parse("package", raw)
+        key = package["repository"].lower()
+        if key in packages:
+            raise ValueError(f"duplicate package: {key}")
+        packages[key] = package
+    return verify_release(
+        parse("request", request_bytes), packages,
+        token=os.environ.get("REGISTRY_READ_TOKEN"),
+    )
+```
+
+Supply the complete validated catalog from one approved snapshot. Keys are
+lowercase `owner/repo`; values are package dictionaries. Use `{}` for an
+empty catalog. The verifier checks the repository name ↔ GitHub ID mapping
+and each explicit dependency against this input. Dependency tags are exact;
+deprecated releases qualify, withdrawn ones do not. No transitive resolution.
+
+Anonymous access is the default. For higher rate limits, explicitly pass
+a GitHub token with read access to public repository metadata and contents.
+The example's environment variable is optional. The library reads no
+credentials from the environment, CLI or disk. Only `api.github.com` receives
+the token. Keep write credentials out of this step. Treat exception text
+and all candidate fields as untrusted data when preparing summaries or logs.
+
+## Evidence and limits
+
+- Resolve the public repository and [release by tag](https://docs.github.com/en/rest/releases/releases#get-a-release-by-tag-name).
+  Reject redirects for API metadata, drafts and mismatched identities.
+  Published prereleases qualify. Resolve `refs/tags/<tag>` directly, peeling
+  up to seven annotated tags to a commit. Never infer a commit from a branch
+  or `target_commitish`.
+- List release assets in pages of 100 (1,000 maximum). Reject duplicate IDs
+  or case-insensitive filename collisions. Only absence of an uploaded
+  `rusty-smithy.json` permits fallback to a regular root blob in the tagged
+  commit. A pending upload, wrong-case name, invalid file or failed download
+  stops verification.
+- Read each distinct declared model and executable by
+  [GitHub asset ID](https://docs.github.com/en/rest/releases/assets#get-a-release-asset).
+  Measure the raw size and SHA-256, check GitHub's size and any supplied
+  digest, and compare payload digests with the manifest. Preserve declaration
+  order. Shared executables appear once. Only explicit manifest targets
+  qualify; v1 has no target overrides. Ignore unrelated files.
+- Recheck repository, tag object, commit, published release and asset
+  inventory after downloading. These observations cannot detect a change
+  reversed between reads or a later change. V1 records the commit only for
+  tagged metadata. With uploaded metadata, a retag between separate runs
+  cannot be detected from the stored package alone.
+- Local policy: 8 MiB per API JSON response, 256 KiB for the manifest,
+  256 MiB per payload and 512 MiB of distinct payloads per candidate.
+  Payloads stream in chunks of at most 64 KiB. Only asset downloads can
+  redirect, at most three times, to the HTTPS GitHub CDN hosts listed in
+  `CDNS`. Signed URLs stay out of the evidence.
+
+## Retry and review
+
+Socket operations time out after 15 seconds. Set a job deadline separately.
+Network failures and HTTP 408, 500, 502, 503 or 504 restart the GET from
+byte zero up to twice, after one and two seconds. Responses with
+`Retry-After` and rate-limit failures stop the run. Wait for GitHub's
+retry window before resubmitting. For incomplete uploads, wait until
+publication finishes and rerun. Investigate changed IDs, hashes or sizes;
+publish corrections under a new version and tag.
+
+Repeating a request measures the bytes again. Compare the candidate with
+the current approved snapshot before appending. An identical release needs
+no change. Preserve existing status and advisories. Never replace a package
+with the candidate. Version uniqueness, historical evidence comparisons
+and reviewed renames belong to [history validation](https://github.com/Jacoby6000/rusty-smithy-plugin-registry/issues/4).
+Revalidate against the latest base before approval.
+
+## Offline tests
+
+```sh
+uv run --locked --offline python -m unittest -v test_release_verifier
+```
+
+After `uv sync --locked`, tests need no credentials or network.
+`transport=` accepts a trusted single-GET callable `(url, *, headers, timeout)`
+returning a context manager with `status`, `headers` and `read(n)`.
+It must leave redirects to the verifier. [Fixtures](../test_release_verifier.py)
+also exercise the default HTTP adapter with a simulated HTTPS connection.
+
+The [reference selector](https://github.com/Chiv2-Community/zero-infra-mod-registry/blob/c49f0850b91c8cfc6cdae0e147aa7207fa36d98d/packages/mod-registry-registration-core/src/mod_registry_registration_core/release_assets.py)
+([GPL-3.0](https://github.com/Chiv2-Community/zero-infra-mod-registry/blob/c49f0850b91c8cfc6cdae0e147aa7207fa36d98d/LICENSE))
+selects a DLL or a single PAK. This independent implementation uses
+`contracts.advertised_assets` for v1 models and multi-target plugins.
