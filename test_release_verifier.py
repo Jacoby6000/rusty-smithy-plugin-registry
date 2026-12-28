@@ -6,6 +6,7 @@ from http.client import HTTPResponse
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock, patch
+from urllib.parse import quote
 
 import contracts
 import release_verifier as verifier
@@ -48,28 +49,26 @@ class Response(BytesIO):
         return super().read(min(n, 97))
 
 
-class GitHub:
-    def __init__(self):
+class Repository:
+    def __init__(self, name, repo_id):
         self.calls = []
+        self.root = f"https://api.github.com/repos/{name}"
+        self.routes = {"": {"id": repo_id, "full_name": name, "private": False}}
+
+    def release(self, tag, release_id, published):
         self.assets = []
-        self.routes = {
-            "": {"id": 100, "full_name": "example/tools", "private": False},
-            RELEASE: {
-                "id": 200,
-                "url": ROOT + "/releases/200",
-                "published_at": "2026-01-02T00:00:00Z",
-                "draft": False,
-                "tag_name": TAG,
-                "assets": self.assets,
-            },
-            REF: {"ref": "refs/tags/" + TAG, "object": {"type": "commit", "sha": COMMIT}},
-            PAGE + "1": self.assets,
+        self.routes["/releases/tags/" + quote(tag, safe="")] = {
+            "id": release_id,
+            "url": f"{self.root}/releases/{release_id}",
+            "published_at": published,
+            "draft": False,
+            "tag_name": tag,
+            "assets": self.assets,
         }
-        self.upload(300, "rusty-smithy.json", RAW)
-        self.upload(301, "traits.smithy", b"example model\n")
-        self.upload(302, "report-linux", b"example executable\n")
-        self.upload(303, "report-arm", b"example arm executable\n")
-        self.upload(304, "extras.zip", b"unused")
+        self.routes["/git/ref/tags/" + quote(tag, safe="")] = {
+            "ref": "refs/tags/" + tag, "object": {"type": "commit", "sha": COMMIT},
+        }
+        self.routes[f"/releases/{release_id}/assets?per_page=100&page=1"] = self.assets
 
     def upload(self, id, name, data):
         path = f"/releases/assets/{id}"
@@ -78,16 +77,40 @@ class GitHub:
             {
                 "id": id,
                 "name": name,
-                "url": ROOT + path,
+                "url": self.root + path,
                 "size": len(data),
                 "state": "uploaded",
                 "digest": "sha256:" + sha256(data).hexdigest(),
             }
         )
 
+    def __call__(self, url, *, headers, timeout):
+        path = url.removeprefix(self.root)
+        self.calls.append((path, headers, timeout))
+        if path not in self.routes:
+            raise AssertionError(f"unexpected GET {path}")
+        route = self.routes[path]
+        if callable(route):
+            return route()
+        return Response(route if isinstance(route, bytes) else json.dumps(route).encode())
+
+    def paths(self):
+        return [path for path, _, _ in self.calls]
+
+
+class GitHub(Repository):
+    def __init__(self, name="example/tools", *, offset=0):
+        super().__init__(name, 100 + offset)
+        self.release(TAG, 200 + offset, "2026-01-02T00:00:00Z")
+        self.upload(300 + offset, "rusty-smithy.json", RAW)
+        self.upload(301 + offset, "traits.smithy", b"example model\n")
+        self.upload(302 + offset, "report-linux", b"example executable\n")
+        self.upload(303 + offset, "report-arm", b"example arm executable\n")
+        self.upload(304 + offset, "extras.zip", b"unused")
+
     def manifest(self, manifest):
-        self.assets.pop(0)
-        self.upload(300, "rusty-smithy.json", json.dumps(manifest).encode())
+        metadata = self.assets.pop(0)
+        self.upload(metadata["id"], "rusty-smithy.json", json.dumps(manifest).encode())
 
     def tagged(self):
         entry = {
@@ -105,19 +128,6 @@ class GitHub:
             }
         )
         return entry
-
-    def __call__(self, url, *, headers, timeout):
-        path = url.removeprefix(ROOT)
-        self.calls.append((path, headers, timeout))
-        if path not in self.routes:
-            raise AssertionError(f"unexpected GET {path}")
-        route = self.routes[path]
-        if callable(route):
-            return route()
-        return Response(route if isinstance(route, bytes) else json.dumps(route).encode())
-
-    def paths(self):
-        return [path for path, _, _ in self.calls]
 
     def verify(self, packages=None, **kwargs):
         return verifier.verify_release(REQUEST, packages or {}, transport=self, **kwargs)
