@@ -19,7 +19,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - id: request
-        uses: Jacoby6000/rusty-smithy-plugin-registry/actions/request-registration@30a2aa53f7ec5468f4bbf1bc789357964ec6625b
+        uses: Jacoby6000/rusty-smithy-plugin-registry/actions/request-registration@ff11c43cc45878ffe9e5b1595bd9d106802e88bb
         with:
           repository: example/tools
           repository-id: "100"
