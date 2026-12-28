@@ -65,6 +65,19 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_candidate(reviewed, reviewed, transport=self.github)
 
+    def test_prepare_identifies_failing_existing_release(self):
+        old = package("old/publisher", offset=10)
+        old["releases"][0]["tag"] = "publisher-v1"
+        catalog(self.before, old)
+        old_root = ROOT.replace(REQUEST["repository"], old["repository"])
+        self.github.routes[old_root] = lambda: Response(status=404)
+        with self.assertRaises(ValueError) as failure:
+            prepare(self.before, self.after, REQUEST, transport=self.github)
+        self.assertEqual(self.github.paths().count(MODEL), 2)
+        self.assertEqual(
+            str(failure.exception), "old/publisher:publisher-v1: repository: GitHub HTTP 404"
+        )
+
     def test_preserve_old_and_reject_reused_version(self):
         old = withdraw(package(offset=10))
         old["repositoryId"] = 100
@@ -127,7 +140,7 @@ class ValidationTests(unittest.TestCase):
         self.check()
         self.assertIn(by_id, self.github.paths())
         self.github.routes[by_id] = dict(self.github.routes[""], id=101)
-        with self.assertRaisesRegex(ValueError, "move"):
+        with self.assertRaisesRegex(ValueError, r"^example/tools \(ID 100\): repository move"):
             self.check()
         lost = catalog(self.root / "lost", package(), aliases={"example/old": 100})
         with self.assertRaisesRegex(ValueError, "aliases"):

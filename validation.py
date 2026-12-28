@@ -78,15 +78,23 @@ def validate_candidate(before: Path, after: Path, *, token=None, transport=https
     """Check a transition and verify current identities and selectable releases."""
     previous, new, former = _transition(before, after)
     for key, package in new.items():
-        prior = previous.get(package["repositoryId"])
-        if prior and prior["repository"] != package["repository"]:
-            verify_move(package, token=token, transport=transport)
+        repository = package["repository"]
+        rid = package["repositoryId"]
+        prior = previous.get(rid)
+        if prior and prior["repository"] != repository:
+            try:
+                verify_move(package, token=token, transport=transport)
+            except ValueError as error:
+                raise ValueError(f"{repository} (ID {rid}): {error}") from error
         for release in package["releases"]:
             if release["status"] == "withdrawn":
                 continue
             tag = release["tag"]
             request = {"schemaVersion": 1, "action": "add-release", "repository": key, "tag": tag}
-            verified = verify_release(
-                request, new, token=token, transport=transport, former_names=former,
-            )
+            try:
+                verified = verify_release(
+                    request, new, token=token, transport=transport, former_names=former,
+                )
+            except ValueError as error:
+                raise ValueError(f"{repository}:{tag}: {error}") from error
             check_evidence(package, release, verified)
