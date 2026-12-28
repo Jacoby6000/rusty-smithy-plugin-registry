@@ -15,9 +15,13 @@ from registration import git, parse_issue, prepare, proposal_paths, snapshot, va
 
 
 def api(path, payload=None):
-    """Registry API only. Never follow redirects or print response bodies."""
+    return registry_api(os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"], path, payload)
+
+
+def registry_api(repository, token, path, payload=None):
+    """Single registry request. Never retry writes, follow redirects or log responses."""
     headers = {
-        "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+        "Authorization": "Bearer " + token,
         "User-Agent": "rusty-smithy-registry",
         "Content-Type": "application/json",
         "X-GitHub-Api-Version": "2026-03-10",
@@ -26,7 +30,7 @@ def api(path, payload=None):
     try:
         client.request(
             "GET" if payload is None else "POST",
-            f"/repos/{os.environ['GITHUB_REPOSITORY']}/{path}",
+            f"/repos/{repository}/{path}",
             None if payload is None else json.dumps(payload).encode(),
             headers,
         )

@@ -1,0 +1,58 @@
+name: Request Smithy release registration
+description: Verify an enrolled publisher's release and open one registry issue for review.
+inputs:
+  repository:
+    description: Enrolled public owner/repository, with canonical spelling.
+    required: true
+  repository-id:
+    description: Enrolled numeric repository ID.
+    required: true
+  owner-id:
+    description: Enrolled numeric owner ID.
+    required: true
+  registry-issue-token:
+    description: Protected environment secret with Issues write on the registry alone.
+    required: true
+outputs:
+  issue-url:
+    description: URL of the newly created registry issue.
+    value: ${{ steps.submit.outputs.issue-url }}
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      with:
+        version: "0.13.13"
+        enable-cache: false
+        working-directory: ${{ github.action_path }}/../..
+    - name: Install trusted verification tools
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd -- "$GITHUB_ACTION_PATH/../.."
+        uv --no-config sync --locked --python 3.12
+    - name: Verify protected release
+      id: verify
+      shell: bash
+      env:
+        EXPECTED_REPOSITORY: ${{ inputs.repository }}
+        EXPECTED_REPOSITORY_ID: ${{ inputs.repository-id }}
+        EXPECTED_OWNER_ID: ${{ inputs.owner-id }}
+        SOURCE_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        cd -- "$GITHUB_ACTION_PATH/../.."
+        .venv/bin/python -Es publisher.py verify
+    - name: Open review issue
+      id: submit
+      shell: bash
+      env:
+        EXPECTED_REPOSITORY: ${{ inputs.repository }}
+        EXPECTED_REPOSITORY_ID: ${{ inputs.repository-id }}
+        EXPECTED_OWNER_ID: ${{ inputs.owner-id }}
+        VERIFIED_EVENT: ${{ steps.verify.outputs.receipt }}
+        REGISTRY_ISSUE_TOKEN: ${{ inputs.registry-issue-token }}
+      run: |
+        set -euo pipefail
+        cd -- "$GITHUB_ACTION_PATH/../.."
+        .venv/bin/python -Es publisher.py submit

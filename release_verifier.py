@@ -76,7 +76,8 @@ def _content_length(headers):
     return int(length)
 
 
-def _measure(response, length, limit, expected, keep):
+def measure(stream, limit, *, length=None, expected=None, keep=False):
+    """Bound and hash payload bytes from an HTTP response or a staged file."""
     if length is not None:
         if length > limit:
             raise ValueError("excessive Content-Length")
@@ -86,7 +87,7 @@ def _measure(response, length, limit, expected, keep):
     digest = sha256()
     size = 0
     data = bytearray()
-    while chunk := response.read(min(CHUNK, limit - size + 1)):
+    while chunk := stream.read(min(CHUNK, limit - size + 1)):
         size += len(chunk)
         if size > limit or (expected is not None and size > expected):
             raise ValueError("download exceeds size limit or declared size")
@@ -124,7 +125,9 @@ class _GitHub:
                         fields = _response_headers(response.headers)
                         length = _content_length(fields)
                         if status == 200:
-                            proof, raw = _measure(response, length, limit, expected, keep)
+                            proof, raw = measure(
+                                response, limit, length=length, expected=expected, keep=keep
+                            )
                             return proof, raw, fields
                         if "retry-after" in fields:
                             raise ValueError(
@@ -311,7 +314,32 @@ class _Snapshot:
     assets: dict[str, _Asset]
 
 
-def _snapshot(client, repository, tag):
+@dataclass(frozen=True)
+class PublishedRelease:
+    """Additional constraints for the opt-in publisher workflow."""
+
+    repository: str
+    repository_id: int
+    owner_id: int
+    release_id: int
+    published_at: str
+    commit: str
+
+    def check(self, repo, release, commit):
+        if (
+            repo["full_name"] != self.repository
+            or _positive(repo["id"]) != self.repository_id
+            or _positive(repo["owner"]["id"]) != self.owner_id
+            or repo["fork"] is not False or repo["private"] is not False
+            or _positive(release["id"]) != self.release_id
+            or release["draft"] is not False or not self.published_at
+            or release["published_at"] != self.published_at
+            or _sha(commit) != self.commit
+        ):
+            raise ValueError("unexpected publisher or published release")
+
+
+def _snapshot(client, repository, tag, publisher):
     repo = client.json("")
     canonical = repo["full_name"]
     if not canonical.isascii() or canonical.lower() != repository or repo["private"] is not False:
@@ -327,6 +355,8 @@ def _snapshot(client, repository, tag):
     ):
         raise ValueError("expected the exact published GitHub release")
     tip, commit = _resolve_tag(client, tag)
+    if publisher is not None:
+        publisher.check(repo, release, commit)
     assets = _inventory(client, release_id, release["assets"])
     return _Snapshot(
         canonical, _positive(repo["id"]), release_id, release["published_at"], tip, commit, assets
@@ -368,8 +398,8 @@ def check_dependencies(manifest, packages, former_names=None):
             raise ValueError(f"unavailable dependency: {key}:{required}")
 
 
-def _verify(client, repository, tag, packages, former_names):
-    source = _snapshot(client, repository, tag)
+def _verify(client, repository, tag, packages, former_names, publisher):
+    source = _snapshot(client, repository, tag, publisher)
     for key, package in packages.items():
         if (key == repository) != (package["repositoryId"] == source.repository_id):
             raise ValueError("repository identity conflicts with the catalog")
@@ -397,7 +427,7 @@ def _verify(client, repository, tag, packages, former_names):
         remaining -= record["size"]
         records.append(record)
 
-    if _snapshot(client, repository, tag) != source:
+    if _snapshot(client, repository, tag, publisher) != source:
         raise ValueError("repository, tag or release changed during verification")
     release = {
         "tag": tag,
@@ -418,17 +448,21 @@ def _verify(client, repository, tag, packages, former_names):
     return candidate
 
 
-def verify_release(request, packages, *, token=None, transport=https_get, former_names=None):
+def verify_release(
+    request, packages, *, token=None, transport=https_get, former_names=None, publisher=None
+):
     """Verify a v1 request against validated packages keyed by lowercase owner/repo.
 
     Only supply verified former names for rechecking already approved manifests.
+    A PublishedRelease binds both remote snapshots to a publisher event.
     Return a one-release package. Raise ValueError on failure; never update history.
     """
     try:
         contracts.validate("request", request)
         repository = request["repository"].lower()
         return _verify(
-            _GitHub(repository, token, transport), repository, request["tag"], packages, former_names
+            _GitHub(repository, token, transport), repository, request["tag"], packages,
+            former_names, publisher,
         )
     except (KeyError, TypeError, AttributeError, RecursionError) as error:
         raise ValueError("invalid or incomplete GitHub response or document") from error
