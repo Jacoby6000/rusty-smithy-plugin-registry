@@ -1,11 +1,13 @@
 """First registrations in a disposable Git repository, with in-memory releases."""
 
 import json
+import os
 from contextlib import chdir
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import contracts
 import indexes
@@ -22,9 +24,11 @@ FIRST = "rust-v0.1.0"
 SECOND = "rust-v0.1.1"
 
 
-def smithplates(repo, tag, version, day):
+def smithplates(repo, tag, version, day, *, binary=None):
     repo.release(tag, 400 + day, f"2026-01-{day:02}T00:00:00Z")
-    files = {BINARY: f"fixture generator {version}\n".encode()}
+    if binary is None:
+        binary = f"fixture generator {version}\n".encode()
+    files = {BINARY: binary}
 
     def evidence(name):
         return {"asset": name, "sha256": sha256(files[name]).hexdigest()}
@@ -55,6 +59,10 @@ def smithplates(repo, tag, version, day):
 
 class RegistrationRehearsal(LocalCatalog):
     def setUp(self):
+        # The snapshot reader inherits the environment, unlike publication.git.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+        self.enterContext(patch.dict(os.environ, env, clear=True))
         super().setUp()
         self.tools = GitHub()
         self.generator = Repository(GENERATOR, 400)
@@ -171,6 +179,15 @@ class RegistrationRehearsal(LocalCatalog):
         binary = next(a for a in self.generator.assets if a["name"] == BINARY)
         self.generator.routes[f"/releases/assets/{binary['id']}"] = b"x" * len(self.first[BINARY])
         with self.assertRaisesRegex(ValueError, "GitHub digest mismatch"):
+            self.publish()
+        self.check_last_good()
+
+    def test_consistent_replacement_after_review(self):
+        self.register(REQUEST["repository"], TAG)
+        # Rebuild the manifest and GitHub digests while keeping the release and asset IDs.
+        replacement = b"x" * len(self.first[BINARY])
+        smithplates(self.generator, FIRST, "0.1.0", day=1, binary=replacement)
+        with self.assertRaisesRegex(ValueError, f"GitHub evidence differs: {GENERATOR}:{FIRST}"):
             self.publish()
         self.check_last_good()
 

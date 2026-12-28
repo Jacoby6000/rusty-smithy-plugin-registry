@@ -9,7 +9,7 @@ uv run --locked --offline python -m unittest -v test_rehearsal
 uv run --locked --offline python indexes.py --check
 ```
 
-The [four tests](../test_rehearsal.py) use temporary Git repositories and
+The [five tests](../test_rehearsal.py) use temporary Git repositories and
 in-memory GitHub responses. Only dependency setup may need network access.
 All names, release IDs and bytes are fixtures. The tests run no release
 assets and delete their local branches with the temporary repositories.
@@ -72,14 +72,15 @@ withdrawals before using an older pin.
 
 ## Expected results
 
-All four tests must pass and the index check must exit silently.
+All five tests must pass and the index check must exit silently.
 `test_two_publishers_version_lookup_and_withdrawal` covers the successful
-path. Three independent failure cases
+path. Four independent failure cases
 each start from the approved `rust-v0.1.0` snapshot:
 
 | Change | Expected rejection |
 | --- | --- |
 | Replace the executable with equal-length bytes after review | GitHub digest mismatch during publication |
+| Replace the executable after review and update the manifest and GitHub digests to match | GitHub evidence differs from the approved record during publication |
 | Submit `0.1.0` again as `other` | Duplicate package version during preparation |
 | Restore the previous search index after adding `example/tools` | Stale `plugin_db` during publication |
 
