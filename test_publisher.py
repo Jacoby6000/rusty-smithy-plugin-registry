@@ -48,6 +48,33 @@ class StageTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 publisher.check_stage(self.stage, name, {})
 
+    def test_stage_rejects_reused_versions_for_every_release_status(self):
+        existing = package(offset=10)
+        existing["repositoryId"] = 100
+        release = existing["releases"][0]
+        release["tag"] = "original-tag"
+        release["manifest"]["version"] = "1.0.0"
+        existing["releases"].append(package(offset=20)["releases"][0])
+        for status in ("active", "deprecated", "withdrawn"):
+            release.update(status=status, advisory="Use a newer version")
+            root = catalog(self.stage.parent / status, existing)
+            with self.subTest(status=status), patch.object(publisher, "ROOT", root):
+                publisher.main(["check", str(self.stage), "other/tools"])
+                with self.assertRaisesRegex(ValueError, "version already registered"):
+                    publisher.check_stage(self.stage, NAME, *publisher.load_snapshot(root))
+                with self.assertRaises(SystemExit):
+                    publisher.main(["check", str(self.stage), "Example/Tools"])
+
+    def test_stage_rejects_reserved_alias_but_allows_current_name_and_new_version(self):
+        current = package("other/tools", offset=10)
+        root = catalog(self.stage.parent / "moved", current, aliases={NAME: current["repositoryId"]})
+        with patch.object(publisher, "ROOT", root):
+            publisher.main(["check", str(self.stage), current["repository"]])
+            with self.assertRaisesRegex(ValueError, "reserved alias"):
+                publisher.check_stage(self.stage, NAME, *publisher.load_snapshot(root))
+            with self.assertRaises(SystemExit):
+                publisher.main(["check", str(self.stage), "Example/Tools"])
+
     def test_stage_upload_limit_includes_manifest(self):
         manifest = json.loads(self.manifest.read_bytes())
         targets = {}

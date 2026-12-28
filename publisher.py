@@ -26,9 +26,11 @@ def request(repository, tag):
     return data
 
 
-def check_stage(directory, repository, packages):
+def check_stage(directory, repository, packages, aliases=None):
     """Check flat upload inputs without importing, unpacking or executing them."""
     repository = contracts.validate_repository(repository)
+    if aliases is not None and repository in aliases["aliases"]:
+        raise ValueError("reserved alias; use the current repository name")
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("expected a staging directory")
     files = {path.name: path for path in directory.iterdir()}
@@ -42,6 +44,9 @@ def check_stage(directory, repository, packages):
     with files[verifier.MANIFEST].open("rb") as stream:
         _, raw = verifier.measure(stream, verifier.MAX_METADATA, keep=True)
     manifest = contracts.parse("release", raw)
+    prior = packages.get(repository)
+    if prior and any(r["manifest"]["version"] == manifest["version"] for r in prior["releases"]):
+        raise ValueError("package version already registered")
     assets = contracts.advertised_assets(manifest, repository)
     verifier.check_dependencies(manifest, packages)
     if set(files) != {verifier.MANIFEST, *assets}:
@@ -140,12 +145,13 @@ def main(args):
     try:
         if args[0] == "check":
             failure = (
-                "Check repository, staged filenames, upload count, manifest, dependencies, sizes and SHA-256. "
+                "Check repository, catalog conflicts, staged filenames, upload count, manifest, "
+                "dependencies, sizes and SHA-256. "
                 "Run contracts.py release locally for manifest details."
             )
             _, directory, repository = args
-            packages, _ = load_snapshot(ROOT)
-            check_stage(Path(directory), repository, packages)
+            packages, aliases = load_snapshot(ROOT)
+            check_stage(Path(directory), repository, packages, aliases)
         elif args[0] == "request":
             failure = "Supply a valid owner/repository and exact tag."
             _, name, tag = args

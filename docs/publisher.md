@@ -25,17 +25,21 @@ uv run --locked --offline python contracts.py release examples/publisher/broken/
 
 Replace the directory and `example/tools` with your upload directory and
 repository. Stage `rusty-smithy.json` and **only** its declared models and
-executables as regular files in one directory. The checker validates the
-[v1 contract](v1.md), exact dependency tags against the catalog in this
-checkout, filenames, nonempty bytes, [size limits](verification.md) and
-SHA-256. It never executes the payloads. Avoid line-ending conversion after
-hashing. Publish the same bytes if you decide to release.
+executables as regular files in one directory. The checker uses the catalog
+in this checkout to validate exact dependency tags and reject reserved
+repository aliases. Each manifest version must be new for that repository.
+Even a withdrawn release reserves its version, regardless of tag.
+
+The checker also validates the [v1 contract](v1.md), filenames, nonempty
+bytes, [size limits](verification.md) and SHA-256. It never executes the
+payloads. Avoid line-ending conversion after hashing. Publish the same bytes
+if you decide to release.
 
 The [check-release action](../actions/check-release/action.yml) reads `dist/`
 in the publisher workspace. The [PR example](../examples/publisher/check-release.yml)
 needs `contents: read` and no secrets. It checks out the files with credential
 persistence disabled. Keep this job separate from submission. Both examples
-pin registry code **and the dependency catalog** to a full commit. Review and
+pin registry code **and the catalog** to a full commit. Review and
 update those pins together when new dependencies or corrections land. A
 successful local check cannot establish current GitHub release evidence.
 
