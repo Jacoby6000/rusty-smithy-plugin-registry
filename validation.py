@@ -8,14 +8,19 @@ from history import check_history, check_snapshot, immutable_evidence
 from release_verifier import check_dependencies, https_get, verify_move, verify_release
 
 
+def is_catalog_root(name: str) -> bool:
+    canonical = name.casefold()
+    if canonical not in ("registry", "plugin_db", "history"):
+        return False
+    if name != canonical:
+        raise ValueError(f"expected {canonical}, found {name}")
+    return True
+
+
 def load_snapshot(root):
     if root.is_symlink() or not root.is_dir():
         raise ValueError("expected a snapshot directory")
-    names = {entry.name for entry in root.iterdir()}
-    for name in names:
-        canonical = name.casefold()
-        if canonical in ("registry", "plugin_db", "history") and name != canonical:
-            raise ValueError(f"expected {canonical}, found {name}")
+    names = {entry.name for entry in root.iterdir() if is_catalog_root(entry.name)}
     packages = indexes.update(root, check=True)
     aliases = None
     if "history" in names:

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import contracts
 import indexes
 from release_verifier import https_get, verify_release
-from validation import check_evidence, former_names, load_snapshot, validate_candidate
+from validation import check_evidence, former_names, is_catalog_root, load_snapshot, validate_candidate
 
 
 def parse_issue(issue):
@@ -31,9 +31,19 @@ def git(*args):
     ).stdout
 
 
+def catalog_paths(paths):
+    return [
+        path for path in paths
+        if is_catalog_root(path.partition(b"/")[0].decode("utf-8", "surrogateescape"))
+    ]
+
+
 def snapshot(revision, root):
     """Copy raw Git blobs without filters, attributes, links or submodules."""
-    records = git("ls-tree", "-rz", revision, "--", "registry", "plugin_db", "history")
+    roots = catalog_paths(git("ls-tree", "-z", "--name-only", revision).split(b"\0")[:-1])
+    if not roots:
+        return
+    records = git("ls-tree", "-rz", revision, "--", *roots)
     for record in records.split(b"\0")[:-1]:
         info, name = record.split(b"\t", 1)
         mode, kind, oid = info.split()
@@ -56,7 +66,7 @@ def validate_pr(base, head, *, token=None, transport=https_get):
     except (subprocess.CalledProcessError, ValueError) as error:
         raise ValueError("expected a unique merge base with main; update the PR branch") from error
     paths = git("diff", "--no-renames", "--name-only", "-z", fork, head, "--").split(b"\0")[:-1]
-    catalog = [p for p in paths if p.split(b"/")[0] in (b"registry", b"plugin_db", b"history")]
+    catalog = catalog_paths(paths)
     if not catalog:
         return False
     if fork != base:

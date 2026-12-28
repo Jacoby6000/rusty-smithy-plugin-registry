@@ -231,6 +231,36 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "aliases must preserve history"):
             validate_pr(empty, commit(), transport=self.github)
 
+    def test_wrong_case_catalog_roots_in_pr_and_existing_base(self):
+        proposal = self.commit_proposal(self.verify())
+        aliases = self.root / "aliases.json"
+        aliases.write_text('{"schemaVersion":1,"aliases":{}}')
+        oid = git("hash-object", "-w", str(aliases)).decode().strip()
+
+        def add_root(revision, name, parent):
+            # Build case collisions in the index even on case-insensitive filesystems.
+            git("read-tree", revision)
+            git("update-index", "--add", "--cacheinfo", f"100644,{oid},{name}/aliases.json")
+            return commit_tree(git("write-tree").decode().strip(), parent)
+
+        for name in ("History", "Registry", "Plugin_db"):
+            bad = add_root(self.base, name, self.base)
+            head = add_root(proposal, name, bad)
+            for base, tip in ((self.base, bad), (bad, head)):
+                with self.subTest(name=name, base=base), self.assertRaisesRegex(
+                    ValueError, f"expected {name.lower()}, found {name}"
+                ):
+                    validate_pr(base, tip, transport=self.github)
+
+    def test_unrelated_unicode_paths_in_pr_and_existing_base(self):
+        proposal = self.verify()
+        Path("café").mkdir()
+        Path("café/notes.txt").touch()
+        base = commit()
+        self.assertFalse(validate_pr(self.base, base, transport=self.github))
+        head = self.commit_proposal(proposal)
+        self.assertTrue(validate_pr(base, head, transport=self.github))
+
     def test_first_parent_replay_requires_one_reviewed_transition(self):
         Path("registry/example").mkdir()
         Path("registry/example/tools.json").write_bytes(indexes.encode(PACKAGE))
