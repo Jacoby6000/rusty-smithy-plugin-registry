@@ -25,6 +25,9 @@ Validation errors print a diagnostic and return a nonzero exit status.
 `package` checks the record's internal consistency. Verifying the original
 manifest bytes and every downloaded asset is a separate registration step.
 
+See [publisher checks and requests](docs/publisher.md) to test staged
+uploads, generate a manual request and evaluate the inactive Actions examples.
+
 ## Rebuild the catalog
 
 Keep one reviewed [package history](examples/package.json) at

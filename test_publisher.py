@@ -70,6 +70,30 @@ class StageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unavailable"):
             publisher.check_stage(self.stage, "other/models", packages)
 
+    def test_examples_pin_tools_and_keep_submission_separate(self):
+        check = (EXAMPLE / "check-release.yml").read_text()
+        submit = (EXAMPLE / "request-registration.yml").read_text()
+        self.assertIn("persist-credentials: false", check)
+        self.assertNotIn("secrets.", check)
+        self.assertNotIn("checkout", submit)
+        self.assertIn("types: [published]", submit)
+        self.assertIn("environment: registry-request", submit)
+        self.assertIn("group: smithy-registration-${{ github.event.release.id }}", submit)
+        self.assertIn("!github.event.repository.fork", submit)
+        for name, template in (("check-release", check), ("request-registration", submit)):
+            self.assertIn(f"{publisher.REGISTRY}/actions/{name}@", template)
+            self.assertNotIn(": write", template)
+            action = (publisher.ROOT / "actions" / name / "action.yml").read_text()
+            self.assertIn("uv --no-config sync --locked", action)
+            for line in (action + template).splitlines():
+                if "uses:" in line:
+                    self.assertRegex(line, r"@[a-f0-9]{40}$")
+            if name == "request-registration":
+                read, write = action.split("    - name: Open review issue")
+                self.assertNotIn("inputs.registry-issue-token", read)
+                self.assertNotIn("github.token", write)
+                self.assertIn("steps.verify.outputs.receipt", write)
+
 
 class PublisherTests(unittest.TestCase):
     def setUp(self):
