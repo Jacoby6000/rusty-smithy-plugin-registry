@@ -9,10 +9,12 @@ from tempfile import TemporaryDirectory
 from textwrap import dedent
 from unittest.mock import patch
 
+import indexes
 import registration_workflow as workflow
-from registration import git, parse_issue, validate_pr
+from registration import git, parse_issue, snapshot, validate_pr
 from test_release_verifier import GitHub, PACKAGE, REQUEST, TAG
 from test_validation import catalog
+from validation import validate_transition
 
 TEMPLATES = Path(__file__).parent / "templates/registration"
 REPOSITORY = "example/registry"
@@ -81,6 +83,14 @@ def commit():
     git("add", "-A")
     git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "snapshot")
     return git("rev-parse", "HEAD").decode().strip()
+
+
+def commit_tree(revision, *parents):
+    args = [arg for parent in parents for arg in ("-p", parent)]
+    return git(
+        "-c", "user.name=Test", "-c", "user.email=test@example.org",
+        "commit-tree", f"{revision}^{{tree}}", *args, "-m", "snapshot",
+    ).decode().strip()
 
 
 class WorkflowTests(unittest.TestCase):
@@ -193,6 +203,54 @@ class WorkflowTests(unittest.TestCase):
             validate_pr(self.base, commit(), transport=self.github)
         with self.assertRaisesRegex(ValueError, "update the PR"):
             validate_pr(git("rev-parse", "HEAD").decode().strip(), head, transport=self.github)
+
+    def test_first_parent_replay_requires_one_reviewed_transition(self):
+        Path("registry/example").mkdir()
+        Path("registry/example/tools.json").write_bytes(indexes.encode(PACKAGE))
+        incomplete = commit()
+        indexes.update(self.repo, check=False)
+        head = commit()
+        self.assertTrue(validate_pr(self.base, head, transport=self.github))
+
+        def replay(tip):
+            before = self.root / tip / self.base
+            snapshot(self.base, before)
+            revisions = git("rev-list", "--first-parent", "--reverse", f"{self.base}..{tip}")
+            for revision in revisions.decode().splitlines():
+                after = self.root / tip / revision
+                snapshot(revision, after)
+                validate_transition(before, after)
+                before = after
+
+        replay(commit_tree(head, self.base))        # Squash
+        replay(commit_tree(head, self.base, head))  # Merge commit
+        # Rebase preserves the two separate trees on main's first-parent chain.
+        with self.assertRaisesRegex(ValueError, "stale plugin_db"):
+            replay(commit_tree(head, commit_tree(incomplete, self.base)))
+
+    def test_stale_pr_classifies_only_branch_changes(self):
+        Path("registry/example").mkdir()
+        Path("registry/example/tools.json").write_bytes(indexes.encode(PACKAGE))
+        indexes.update(self.repo, check=False)
+        main = commit()
+        git("checkout", "-b", "docs", self.base)
+        Path("README.md").write_text("Updated documentation")
+        self.assertFalse(validate_pr(main, commit(), transport=self.github))
+        Path("registry/extra").touch()
+        with self.assertRaisesRegex(ValueError, "update the PR"):
+            validate_pr(main, commit(), transport=self.github)
+        self.assertFalse(self.github.calls)
+
+    def test_ambiguous_merge_base_fails_closed(self):
+        Path("README.md").write_text("First")
+        first = commit()
+        git("checkout", "-b", "other", self.base)
+        Path("README.md").write_text("Second")
+        second = commit()
+        main = commit_tree(first, first, second)
+        head = commit_tree(first, second, first)
+        with self.assertRaisesRegex(ValueError, "merge base"):
+            validate_pr(main, head, transport=self.github)
 
     def test_human_reopen_revalidates_when_bot_pr_has_no_downstream_check(self):
         raw = self.verify()

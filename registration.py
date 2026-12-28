@@ -50,17 +50,19 @@ def snapshot(revision, root):
 
 
 def validate_pr(base, head, *, token=None, transport=https_get):
-    """Require a current head so the reviewed snapshot is the merge result."""
-    paths = git("diff", "--no-renames", "--name-only", "-z", base, head, "--").split(b"\0")[:-1]
+    """Classify the PR's own edits and validate one transition between pinned SHAs."""
+    try:
+        fork, = git("merge-base", "--all", base, head).decode().splitlines()
+    except (subprocess.CalledProcessError, ValueError) as error:
+        raise ValueError("expected a unique merge base with main; update the PR branch") from error
+    paths = git("diff", "--no-renames", "--name-only", "-z", fork, head, "--").split(b"\0")[:-1]
     catalog = [p for p in paths if p.split(b"/")[0] in (b"registry", b"plugin_db", b"history")]
     if not catalog:
         return False
+    if fork != base:
+        raise ValueError("update the PR branch with current main and regenerate indexes")
     if paths != catalog or b"registry/.gitkeep" in paths:
         raise ValueError("separate catalog changes from tooling, .gitkeep or other edits")
-    try:
-        git("merge-base", "--is-ancestor", base, head)
-    except subprocess.CalledProcessError as error:
-        raise ValueError("update the PR branch with current main and regenerate indexes") from error
     with TemporaryDirectory() as directory:
         before, after = Path(directory) / "base", Path(directory) / "head"
         snapshot(base, before)
@@ -98,14 +100,18 @@ def prepare(before, after, request, *, token=None, transport=https_get):
         package = verified
 
     paths = proposal_paths(key)
-    shutil.copytree(before, after)
+    after.mkdir(parents=True)
+    shutil.copytree(before / "registry", after / "registry")
+    if aliases is not None:
+        shutil.copytree(before / "history", after / "history")
     source = after / paths[0]
     source.parent.mkdir(exist_ok=True)
     source.write_bytes(indexes.encode(package))
     indexes.update(after, check=False)
     validate_candidate(before, after, token=token, transport=transport)
-    return {
-        name: (after / name).read_bytes().decode()
-        for name in paths
-        if not (before / name).exists() or (before / name).read_bytes() != (after / name).read_bytes()
-    }
+    changes = {}
+    for name in paths:
+        data = (after / name).read_bytes()
+        if not (before / name).exists() or (before / name).read_bytes() != data:
+            changes[name] = data.decode()
+    return changes

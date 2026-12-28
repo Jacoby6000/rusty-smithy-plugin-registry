@@ -73,7 +73,7 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             prepare(self.before, self.after, REQUEST, transport=self.github)
         old["releases"][0]["manifest"]["version"] = "1.0.0"
-        base = catalog(self.root / "approved", old)
+        base = catalog(self.root / "approved", old, aliases={"example/old": 100})
         diff = prepare(base, self.after, REQUEST, transport=self.github)
         self.assertNotIn("plugin_db/plugin_list_index.txt", diff)
         self.assertEqual(

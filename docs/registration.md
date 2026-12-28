@@ -50,6 +50,7 @@ If `main` advances, use `retry` on the issue and close the superseded PR.
 A late race or interrupted write may leave an unused branch or stale PR.
 Reconcile the issue with the actual diff before approval.
 
+The validator identifies PR edits from the unique merge base with `main`.
 Direct catalog PRs must include current `main` and change only package records,
 generated files and, for a [move](history.md), `history/aliases.json`. Keep
 `registry/.gitkeep` unchanged. Regenerate indexes with `indexes.py`. Separate
@@ -70,6 +71,10 @@ out the candidate. It verifies the live base and PR head again at the end.
   metadata provenance, hashes, plugin arguments and targets. Inspect the
   generated diff and follow the [history runbook](history.md). Review all
   changed SHAs again. Only a maintainer should approve and merge.
+- Use **Squash and merge** or **Create a merge commit**. Validation covers
+  the final PR tree. Both methods put that tree on `main` as one first-parent
+  transition. **Rebase and merge** can expose unvalidated intermediate trees,
+  such as a package addition before its indexes, and break replay.
 
 ## Checks and replay
 
@@ -102,8 +107,9 @@ issue edits, retries, workflow permissions and the review diff.
 
 1. Review the code, action pins and lockfile on the protected default branch
    `main`. Require current branches, independent maintainer approval and
-   dismissal of stale reviews. Prevent force pushes, direct pushes and bot
-   bypass. Restrict edits to registration branches. Enforce the manual SHA
+   dismissal of stale reviews. Disable rebase merges. Allow squash merges,
+   merge commits or both. Prevent force pushes, direct pushes and bot bypass.
+   Restrict edits to registration branches. Enforce the manual SHA
    comparison above. Keep release and publication credentials out of these jobs.
 2. Enable Issues and Actions. Allow GitHub Actions to create PRs in repository
    settings. The verifier needs `contents: read` and `issues: read`; the
