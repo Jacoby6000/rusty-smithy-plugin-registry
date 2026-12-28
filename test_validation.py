@@ -179,23 +179,13 @@ class ValidationTests(unittest.TestCase):
         catalog(self.before, doc, dep)
         moved = rename(deepcopy(dep), "z/new")
         catalog(self.after, doc, moved, aliases={"z/lib": 110})
-        other = GitHub()
-        other.routes[""].update(full_name="z/new", id=110)
-        other.routes["/releases/tags/" + TAG].update(
-            id=210, url="https://api.github.com/repos/z/new/releases/210"
-        )
-        other.routes["/releases/210/assets?per_page=100&page=1"] = other.assets
-        for asset in other.assets:
-            asset["id"] += 10
-            path = f"/releases/assets/{asset['id']}"
-            asset["url"] = "https://api.github.com/repos/z/new" + path
-            other.routes[path] = other.routes[f"/releases/assets/{asset['id'] - 10}"]
+        other = GitHub("z/new", offset=10)
 
         def transport(url, **kwargs):
             if url.endswith("/repositories/110"):
                 return Response(json.dumps(other.routes[""]).encode())
-            if "/repos/z/new" in url:
-                return other(url.replace("https://api.github.com/repos/z/new", ROOT), **kwargs)
+            if url.startswith(other.root):
+                return other(url, **kwargs)
             return self.github(url, **kwargs)
 
         validate_candidate(self.before, self.after, transport=transport)
