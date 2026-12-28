@@ -23,6 +23,8 @@ The tests initialize disposable Git repositories, generate an empty catalog
 and create `db` at that first commit. They exercise a real local push,
 repeat delivery, stale and divergent refs, racing updates, history changes
 and validation failures. They use no GitHub credentials or live releases.
+For a complete request, review and lookup, run the
+[two-publisher rehearsal](rehearsal.md).
 
 ## Publication checks
 

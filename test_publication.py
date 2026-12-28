@@ -14,7 +14,7 @@ from test_release_verifier import MODEL, GitHub
 from validation import validate_candidate
 
 
-class PublicationTests(unittest.TestCase):
+class LocalCatalog(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -42,6 +42,11 @@ class PublicationTests(unittest.TestCase):
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(indexes.encode(doc))
 
+    def assert_db(self, expected):
+        self.assertEqual(self.git("rev-parse", "db"), expected)
+
+
+class PublicationTests(LocalCatalog):
     def move(self, old, new, aliases):
         (self.remote / f"registry/{old}.json").unlink()
         self.record(package(new))
@@ -49,9 +54,6 @@ class PublicationTests(unittest.TestCase):
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(indexes.encode({"schemaVersion": 1, "aliases": aliases}))
         return self.commit()
-
-    def assert_db(self, expected):
-        self.assertEqual(self.git("rev-parse", "db"), expected)
 
     def test_exact_blobs_full_commit_and_repeat(self):
         self.record(package())
