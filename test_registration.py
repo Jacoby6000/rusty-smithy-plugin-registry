@@ -304,6 +304,13 @@ class WorkflowTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "PR changed"):
                 workflow.main("validate")
 
+    def test_writer_rerun_downloads_the_verified_attempt(self):
+        verify, review = (TEMPLATES / "register.yml").read_text().split("  review:")
+        self.assertIn("attempt: ${{ github.run_attempt }}", verify.split("    steps:")[0])
+        self.assertIn("name: proposal-${{ github.run_attempt }}", verify)
+        self.assertIn("name: proposal-${{ needs.verify.outputs.attempt }}", review)
+        self.assertIn("DIGEST: ${{ needs.verify.outputs.digest }}", review)
+
     def test_templates_trust_and_trigger_boundary(self):
         register = (TEMPLATES / "register.yml").read_text()
         validate = (TEMPLATES / "validate.yml").read_text()

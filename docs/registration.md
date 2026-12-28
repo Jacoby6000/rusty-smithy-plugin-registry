@@ -35,11 +35,17 @@ The following procedure applies after a separate activation decision.
 
 The read job pins tooling and data to the workflow commit on `main`. It verifies
 the requested release, appends in a temporary snapshot, regenerates indexes and
-rechecks the complete candidate. Only a digest goes through job outputs. The
-one-day artifact contains the issue body, number, base and generated UTF-8
-changes. The writer checks the digest and current issue and base. It creates
-Git objects, a new branch and a PR linked by `Closes #…`. It never updates refs,
-approves or merges. Neither job executes release assets.
+rechecks the complete candidate. Job outputs carry the proposal digest and
+the verifier's attempt number. The one-day artifact contains the issue body,
+number, base and generated UTF-8 changes. The writer checks the digest, current
+issue and base. It creates Git objects, a new branch and a PR linked by
+`Closes #…`. It never updates refs, approves or merges. Neither job executes
+release assets.
+
+After a transient writer failure, rerun the `review` job to reuse the verified
+proposal. This repeats the digest, issue and base checks without downloading
+the release again. If the artifact expired or the issue or release changed,
+comment `retry` on the open issue for fresh verification.
 
 Identical registrations preserve status and advisories. A repository ID,
 version and base share one proposal branch. An identical retry reuses the
