@@ -1,0 +1,27 @@
+name: Request release registration
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  request:
+    if: >-
+      github.repository == 'example/tools' && github.repository_id == '100' &&
+      github.repository_owner_id == '20' && !github.event.repository.fork &&
+      !github.event.repository.private && !github.event.release.draft &&
+      github.ref_type == 'tag' && github.ref_protected && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: registry-request
+    concurrency:
+      group: smithy-registration-${{ github.event.release.id }}
+      cancel-in-progress: false
+    steps:
+      - id: request
+        uses: Jacoby6000/rusty-smithy-plugin-registry/actions/request-registration@48d4bec3c78356e8122072023afc9944223e5595
+        with:
+          repository: example/tools
+          repository-id: "100"
+          owner-id: "20"
+          registry-issue-token: ${{ secrets.REGISTRY_ISSUE_TOKEN }}

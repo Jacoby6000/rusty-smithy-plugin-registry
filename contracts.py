@@ -78,6 +78,16 @@ def repository_key(repository):
     return repository
 
 
+def validate_repository(repository):
+    """Validate a publisher repository before a release tag exists."""
+    check_strings(repository)
+    request = validators()["request"]
+    schema = request.schema["properties"]["repository"]
+    if not request.evolve(schema=schema).is_valid(repository):
+        raise ValueError("invalid repository")
+    return repository_key(repository)
+
+
 def is_version_range(tag):
     # Skip package prefixes. Wildcard text in prerelease or build metadata is literal.
     release, plus, metadata = tag.lower().partition("+")
