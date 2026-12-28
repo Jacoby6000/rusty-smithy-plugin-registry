@@ -5,9 +5,6 @@ on:
   issue_comment:
     types: [created]
 permissions: {}
-concurrency:
-  group: register-${{ github.event.issue.number }}
-  cancel-in-progress: false
 env:
   TOOL_SHA: ${{ github.workflow_sha }}
 jobs:

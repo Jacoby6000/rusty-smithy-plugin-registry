@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import contracts
 import indexes
 from release_verifier import https_get, verify_release
-from validation import check_evidence, load_snapshot, validate_candidate
+from validation import check_evidence, former_names, load_snapshot, validate_candidate
 
 
 def parse_issue(issue):
@@ -82,13 +82,16 @@ def prepare(before, after, request, *, token=None, transport=https_get):
     key, tag = contracts.coordinate(request)
     if key in (aliases or {}).get("aliases", {}):
         raise ValueError(f"reserved alias: {key}; use the current name")
-    verified = verify_release(request, packages, token=token, transport=transport)
     package = packages.get(key)
+    existing = next((r for r in package["releases"] if r["tag"] == tag), None) if package else None
+    verified = verify_release(
+        request, packages, token=token, transport=transport,
+        former_names=former_names(packages, aliases) if existing else None,
+    )
+    if existing:
+        check_evidence(package, existing, verified)
+        return {}
     if package:
-        for release in package["releases"]:
-            if release["tag"] == tag:
-                check_evidence(package, release, verified)
-                return {}
         package["releases"].extend(verified["releases"])
         contracts.validate("package", package)
     else:

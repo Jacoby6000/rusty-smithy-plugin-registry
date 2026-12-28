@@ -237,6 +237,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("pull_request_target:", validate)
         self.assertNotIn("write", validate)
         self.assertNotIn("write", register.split("  review:")[0])
+        # Unrelated comments must not displace pending retries before the job filter.
+        self.assertNotRegex(register, r"(?m)^concurrency\s*:")
         self.assertIn("!github.event.issue.pull_request", register)
         self.assertIn("github.event.comment.body == 'retry'", register)
         self.assertIn("needs.verify.outputs.digest", register)

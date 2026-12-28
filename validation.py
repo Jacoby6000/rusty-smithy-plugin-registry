@@ -4,7 +4,7 @@ from pathlib import Path
 
 import contracts
 import indexes
-from history import check_history, immutable_evidence
+from history import check_history, check_snapshot, immutable_evidence
 from release_verifier import check_dependencies, https_get, verify_move, verify_release
 
 
@@ -20,6 +20,13 @@ def load_snapshot(root):
                 raise ValueError("expected only history/aliases.json")
             aliases = contracts.parse("aliases", path.read_bytes())
     return packages, aliases
+
+
+def former_names(packages, history):
+    if not history:
+        return {}
+    names, aliases = check_snapshot(packages, history)
+    return {key: names[rid] for key, rid in aliases.items()}
 
 
 def check_evidence(package, release, verified):
@@ -40,8 +47,7 @@ def _transition(before, after):
     check_history(old, new, before_aliases=reserved, after_aliases=proposed)
 
     previous = {p["repositoryId"]: p for p in old.values()}
-    names = {p["repositoryId"]: key for key, p in new.items()}
-    former = {key: names[rid] for key, rid in (proposed or {}).get("aliases", {}).items()}
+    former = former_names(new, proposed)
     approved = {(rid, r["tag"]) for rid, p in previous.items() for r in p["releases"]}
     for key, package in new.items():
         rid = package["repositoryId"]

@@ -188,6 +188,23 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already be approved"):
             validate_candidate(catalog(self.root / "one", dep), self.after, transport=transport)
 
+        scratch = self.root / "retry"
+        self.github.calls.clear()
+        self.assertEqual(prepare(self.after, scratch, REQUEST, transport=transport), {})
+        self.assertIn(MODEL, self.github.paths())
+        self.assertFalse(scratch.exists())
+
+        doc["releases"][0]["tag"] = "older"
+        other = catalog(self.root / "other", doc, moved, aliases={"z/lib": 110})
+        with self.assertRaisesRegex(ValueError, "unavailable dependency: z/lib"):
+            prepare(other, scratch, REQUEST, transport=transport)
+
+    def test_retry_rejects_unknown_alias_id_before_download(self):
+        catalog(self.before, package(), aliases={"example/old": 999})
+        with self.assertRaisesRegex(ValueError, "unknown repository ID for alias"):
+            prepare(self.before, self.after, REQUEST, transport=self.github)
+        self.assertFalse(self.github.calls)
+
     def test_file_safety_and_indexes_on_both_sides(self):
         good = catalog(self.before)
         for index, path in enumerate((
