@@ -67,10 +67,13 @@ def read_proposal(base, number, token):
 def review_text(number, package, base):
     release = package["releases"][-1]
     manifest = release["manifest"]
+    version = manifest["version"]
+    preview = version[:128]
+    suffix = ", truncated; see package for full version" if preview != version else ""
     return (
         f"Closes #{number}\n\n"
         f"Verified `{package['repository']}:{release['tag']}` "
-        f"(version `{manifest['version']}`) against `{base}`.\n\n"
+        f"(version `{preview}`{suffix}) against `{base}`.\n\n"
         f"- Repository ID `{package['repositoryId']}`, release ID `{release['releaseId']}`\n"
         f"- Manifest SHA-256 `{release['metadata']['sha256']}`\n"
         f"- Plugins: {len(manifest.get('plugins', []))}, models: {len(manifest.get('models', []))}, "

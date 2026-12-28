@@ -12,7 +12,7 @@ from unittest.mock import patch
 import indexes
 import registration_workflow as workflow
 from registration import git, parse_issue, snapshot, validate_pr
-from test_release_verifier import GitHub, PACKAGE, REQUEST, TAG
+from test_release_verifier import GitHub, PACKAGE, RAW, REQUEST, TAG
 from test_validation import catalog
 from validation import validate_transition
 
@@ -129,6 +129,13 @@ class WorkflowTests(unittest.TestCase):
         os.environ.update(DIGEST=digest, GH_TOKEN="writer")
         return raw
 
+    def commit_proposal(self, raw):
+        for name, text in json.loads(raw)[3].items():
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        return commit()
+
     def test_current_issue_to_review_no_candidate_execution_or_merge(self):
         self.assertEqual(parse_issue(self.registry.issue), REQUEST)
         self.verify()
@@ -142,6 +149,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(json.loads(diff["registry/example/tools.json"]), PACKAGE)
         pull, = self.registry.pulls
         self.assertIn("Closes #17", pull["body"])
+        self.assertIn("(version `1.2.3`)", pull["body"])
         self.assertIn("Plugins: 2, models: 1, payloads: 3", pull["body"])
         self.assertIn("close and reopen", pull["body"])
         self.assertIn(self.base, pull["body"])
@@ -153,6 +161,19 @@ class WorkflowTests(unittest.TestCase):
         self.registry.commit["tree"]["sha"] = "b" * 40
         with self.assertRaisesRegex(ValueError, "conflicting"):
             workflow.main("open")
+
+    def test_long_version_is_truncated_only_in_review_text(self):
+        version = "9" * 66_000 + ".0.0"
+        self.github.manifest(json.loads(RAW) | {"version": version})
+        self.verify()
+        workflow.main("open")
+        pull, = self.registry.pulls
+        self.assertLessEqual(len(pull["body"]), 65_536)
+        self.assertIn(f"version `{version[:128]}`, truncated", pull["body"])
+        self.assertIn(self.base, pull["body"])
+        diff = {entry["path"]: entry["content"] for entry in self.registry.tree["tree"]}
+        package = json.loads(diff["registry/example/tools.json"])
+        self.assertEqual(package["releases"][-1]["manifest"]["version"], version)
 
     def test_changed_input_or_base_never_creates_branch(self):
         raw = self.verify()
@@ -185,12 +206,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn(text, log)
 
     def test_direct_pr_pinned_blobs_and_policy(self):
-        raw = self.verify()
-        for name, text in json.loads(raw)[3].items():
-            path = self.repo / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
-        head = commit()
+        head = self.commit_proposal(self.verify())
         self.assertTrue(validate_pr(self.base, head, transport=self.github))
         Path("contracts.py").write_text('raise AssertionError("candidate code")')
         mixed = commit()
@@ -203,6 +219,17 @@ class WorkflowTests(unittest.TestCase):
             validate_pr(self.base, commit(), transport=self.github)
         with self.assertRaisesRegex(ValueError, "update the PR"):
             validate_pr(git("rev-parse", "HEAD").decode().strip(), head, transport=self.github)
+
+    def test_direct_pr_allows_equivalent_alias_maps_without_a_move(self):
+        base = self.commit_proposal(self.verify())
+        aliases = Path("history/aliases.json")
+        aliases.parent.mkdir()
+        aliases.write_text('{"schemaVersion":1,"aliases":{}}')
+        empty = commit()
+        self.assertTrue(validate_pr(base, empty, transport=self.github))
+        aliases.write_text('{"schemaVersion":1,"aliases":{"example/old":100}}')
+        with self.assertRaisesRegex(ValueError, "aliases must preserve history"):
+            validate_pr(empty, commit(), transport=self.github)
 
     def test_first_parent_replay_requires_one_reviewed_transition(self):
         Path("registry/example").mkdir()
@@ -256,11 +283,7 @@ class WorkflowTests(unittest.TestCase):
         raw = self.verify()
         workflow.main("open")
         self.assertEqual(self.github.paths().count("/releases/assets/301"), 2)
-        for name, text in json.loads(raw)[3].items():
-            path = self.repo / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
-        head = commit()
+        head = self.commit_proposal(raw)
         git("update-ref", "refs/pull/20/head", head)
         git("checkout", "--detach", self.base)
         git("config", f"url.{self.repo.as_uri()}.insteadOf", f"https://github.com/{REPOSITORY}.git")

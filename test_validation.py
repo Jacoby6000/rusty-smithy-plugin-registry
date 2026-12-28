@@ -166,7 +166,6 @@ class ValidationTests(unittest.TestCase):
         catalog(self.after, doc, moved, aliases={"z/lib": 110})
         other = GitHub()
         other.routes[""].update(full_name="z/new", id=110)
-        release = moved["releases"][0]
         other.routes["/releases/tags/" + TAG].update(
             id=210, url="https://api.github.com/repos/z/new/releases/210"
         )

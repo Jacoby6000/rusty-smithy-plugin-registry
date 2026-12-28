@@ -52,9 +52,12 @@ Reconcile the issue with the actual diff before approval.
 
 The validator identifies PR edits from the unique merge base with `main`.
 Direct catalog PRs must include current `main` and change only package records,
-generated files and, for a [move](history.md), `history/aliases.json`. Keep
-`registry/.gitkeep` unchanged. Regenerate indexes with `indexes.py`. Separate
-tooling edits. The trusted `pull_request_target` job fetches the PR head from
+generated files and `history/aliases.json`. Only [moves](history.md) can change
+the alias map. Reformatting is allowed, and an absent file is equivalent to an
+empty map. Keep `registry/.gitkeep` unchanged. Regenerate indexes with
+`indexes.py`. Separate tooling edits.
+
+The trusted `pull_request_target` job fetches the PR head from
 the public registry as Git objects. It compares pinned blobs without checking
 out the candidate. It verifies the live base and PR head again at the end.
 
