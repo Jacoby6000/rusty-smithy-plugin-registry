@@ -1,14 +1,16 @@
 import json
+import os
 import unittest
 from copy import deepcopy
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import indexes
 from fixtures import package, rename
 from registration import prepare
 from test_release_verifier import GitHub, MODEL, PACKAGE, RAW, REQUEST, ROOT, TAG, Response
-from validation import validate_candidate, validate_transition
+from validation import load_snapshot, validate_candidate, validate_transition
 
 
 def catalog(root, *packages, aliases=None):
@@ -217,12 +219,44 @@ class ValidationTests(unittest.TestCase):
             prepare(self.before, self.after, REQUEST, transport=self.github)
         self.assertFalse(self.github.calls)
 
+    def test_windows_catalog_paths_require_exact_case(self):
+        class SnapshotPath(PureWindowsPath):
+            def is_dir(self):
+                return True
+
+            def is_symlink(self):
+                return False
+
+            def iterdir(self):
+                return (self / name for name in (registry, db, history))
+
+            def read_bytes(self):
+                return indexes.encode({"schemaVersion": 1, "aliases": {}})
+
+        root = SnapshotPath("snapshot")
+        for registry, db, history, filename in (
+            ("registry", "plugin_db", "history", "Aliases.json"),
+            ("registry", "plugin_db", "History", "aliases.json"),
+            ("Registry", "plugin_db", "history", "aliases.json"),
+            ("registry", "Plugin_db", "history", "aliases.json"),
+        ):
+            with (
+                self.subTest(paths=(registry, db, history, filename)),
+                patch("indexes.update", return_value={}),
+                patch("indexes.files", return_value=[root / history / filename]),
+                self.assertRaisesRegex(ValueError, "expected"),
+            ):
+                load_snapshot(root)
+
     def test_file_safety_and_indexes_on_both_sides(self):
         good = catalog(self.before)
-        for index, path in enumerate((
+        paths = [
             "registry/evil", "plugin_db/extra", "history", "history/aliases.json",
-            "plugin_db/search-index.json", "registry/.gitkeep",
-        )):
+            "plugin_db/search-index.json",
+        ]
+        if os.name == "posix":
+            paths.append("registry/.gitkeep")
+        for index, path in enumerate(paths):
             bad = catalog(self.root / str(index))
             target = bad / path
             target.parent.mkdir(exist_ok=True)

@@ -11,12 +11,16 @@ from release_verifier import check_dependencies, https_get, verify_move, verify_
 def load_snapshot(root):
     if root.is_symlink() or not root.is_dir():
         raise ValueError("expected a snapshot directory")
+    names = {entry.name for entry in root.iterdir()}
+    for name in names:
+        canonical = name.casefold()
+        if canonical in ("registry", "plugin_db", "history") and name != canonical:
+            raise ValueError(f"expected {canonical}, found {name}")
     packages = indexes.update(root, check=True)
-    history = root / "history"
     aliases = None
-    if history in root.iterdir():
-        for path in indexes.files(history):
-            if path != history / "aliases.json":
+    if "history" in names:
+        for path in indexes.files(root / "history"):
+            if path.relative_to(root).as_posix() != "history/aliases.json":
                 raise ValueError("expected only history/aliases.json")
             aliases = contracts.parse("aliases", path.read_bytes())
     return packages, aliases
