@@ -96,8 +96,11 @@ name and an already approved tag. Existing manifests can retain former names
 bound by ID. Keep every selectable dependency active or deprecated. Withdraw
 affected dependents together if necessary. Never introduce a withdrawn record.
 
-For the final transition, `validation.validate_candidate(before, after, token=...)`
-also confirms moves by name and ID and measures all active and deprecated
+Collect the moved repository IDs returned by each offline transition. For
+the final transition, call `validation.validate_candidate(before, after,
+earlier_moves=moved_ids, token=...)`. This confirms the latest name and ID
+for moves across the [publication interval](publishing.md#publication-checks)
+and measures all active and deprecated
 releases using the [verifier](verification.md). Withdrawn releases retain
 their historical evidence even if the files disappeared. Reviewers supply
 optional release notes; approval freezes them. Neither function enforces PR
