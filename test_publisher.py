@@ -40,6 +40,33 @@ class StageTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "contracts.py release"):
             publisher.main(["check", str(self.stage), NAME])
 
+    def test_stage_requires_a_valid_repository_even_without_dependencies(self):
+        publisher.check_stage(self.stage, "Example/Tools", {})
+        for name in (
+            "example/tools.git", "example/con", "example/tools/", "example/tool+", "example/tools\n",
+        ):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                publisher.check_stage(self.stage, name, {})
+
+    def test_stage_upload_limit_includes_manifest(self):
+        manifest = json.loads(self.manifest.read_bytes())
+        targets = {}
+        manifest["plugins"] = [
+            {"name": "test", "protocol": "smithy-run-v1", "args": [], "targets": targets}
+        ]
+        payload = self.model.read_bytes()
+        for i in range(999):
+            name = f"tool-{i}"
+            (self.stage / name).write_bytes(payload)
+            targets[f"test-platform-{i}"] = {**manifest["models"][0], "asset": name}
+        self.manifest.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "too many"):
+            publisher.check_stage(self.stage, NAME, {})
+        self.model.unlink()
+        del manifest["models"]
+        self.manifest.write_text(json.dumps(manifest))
+        publisher.check_stage(self.stage, NAME, {})
+
     def test_stage_checks_the_upload_set_and_bytes(self):
         original = self.model.read_bytes()
         for data in (b"", b"different payload", original + b"\n"):
@@ -170,6 +197,7 @@ class PublisherTests(unittest.TestCase):
         self.issues[:0] = [{"pull_request": {}}] * 30
         for change in (
             {"state": "closed", "title": "[Register] manually renamed"},
+            {"state": "closed", "title": "Processed release request"},
             {"title": issue["title"], "body": "edited"},
         ):
             issue.update(change)

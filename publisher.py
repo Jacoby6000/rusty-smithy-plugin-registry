@@ -10,7 +10,7 @@ import contracts
 import history
 import indexes
 import release_verifier as verifier
-from registration import parse_issue
+from registration import parse_issue, parse_request_body
 from registration_workflow import registry_api
 from validation import load_snapshot
 
@@ -28,9 +28,12 @@ def request(repository, tag):
 
 def check_stage(directory, repository, packages):
     """Check flat upload inputs without importing, unpacking or executing them."""
+    repository = contracts.validate_repository(repository)
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("expected a staging directory")
     files = {path.name: path for path in directory.iterdir()}
+    if len(files) > verifier.MAX_UPLOADS:
+        raise ValueError("too many staged uploads including the manifest")
     for path in files.values():
         if path.is_symlink() or not path.is_file():
             raise ValueError("stage only regular files")
@@ -115,7 +118,7 @@ def submit(data, publisher, token):
             if row["title"].endswith(marker):
                 raise ValueError("release already requested")
             try:
-                previous = parse_issue({**row, "state": "open"})
+                previous = parse_request_body(row["body"])
             except ValueError:
                 continue
             if contracts.coordinate(previous) == coordinate:
@@ -137,7 +140,7 @@ def main(args):
     try:
         if args[0] == "check":
             failure = (
-                "Check staged filenames, manifest, dependencies, sizes and SHA-256. "
+                "Check repository, staged filenames, upload count, manifest, dependencies, sizes and SHA-256. "
                 "Run contracts.py release locally for manifest details."
             )
             _, directory, repository = args

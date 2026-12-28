@@ -18,6 +18,7 @@ CDNS = {
     "github-releases.githubusercontent.com",
 }
 MANIFEST = "rusty-smithy.json"
+MAX_UPLOADS = 1000
 MAX_METADATA = 256 * 1024
 MAX_JSON = 8 * 1024**2
 MAX_ASSET = 256 * 1024**2
@@ -250,7 +251,8 @@ _FINAL_LINKS = re.compile(rf"\s*{_BACK_LINK}(?:\s*,\s*{_BACK_LINK})*\s*", re.ASC
 
 
 def _paged_assets(client, release_id):
-    for page in range(1, 12):
+    # A full final page requires one more request to confirm the inventory ends.
+    for page in range(1, MAX_UPLOADS // 100 + 2):
         path = f"/releases/{release_id}/assets?per_page=100&page={page}"
         rows, headers = client.json_with_headers(path)
         if not isinstance(rows, list) or len(rows) > 100:
@@ -267,7 +269,7 @@ def _index_assets(client, rows):
     assets = {}
     ids = set()
     for row in rows:
-        if len(assets) >= 1000:
+        if len(assets) >= MAX_UPLOADS:
             raise ValueError("excessive GitHub asset list")
         name = row["name"]
         key = name.lower()

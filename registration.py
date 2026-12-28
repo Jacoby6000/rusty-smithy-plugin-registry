@@ -18,7 +18,11 @@ def parse_issue(issue):
         or not issue["title"].startswith("[Register] ")
     ):
         raise ValueError("expected an open [Register] issue")
-    body = (issue["body"] or "").replace("\r\n", "\n").strip()
+    return parse_request_body(issue["body"])
+
+
+def parse_request_body(body):
+    body = (body or "").replace("\r\n", "\n").strip()
     match = re.fullmatch(r"### Registration request\n+```json\n(.*)\n```", body, re.S)
     if not match:
         raise ValueError("use the registration form with one fenced JSON request")
