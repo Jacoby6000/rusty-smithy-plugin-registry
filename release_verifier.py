@@ -333,7 +333,42 @@ def _snapshot(client, repository, tag):
     )
 
 
-def _verify(client, repository, tag, packages):
+def verify_move(package, *, token=None, transport=https_get):
+    """Confirm both GitHub lookups, even if every release has been withdrawn."""
+    name = package["repository"]
+    repo_id = package["repositoryId"]
+    client = _GitHub(name, token, transport)
+    for root in (client.root, f"{API}/repositories/{repo_id}"):
+        client.root = root
+        repo = client.json("")
+        if (
+            not isinstance(repo, dict)
+            or repo.get("full_name") != name
+            or repo.get("private") is not False
+            or _positive(repo.get("id")) != repo_id
+        ):
+            raise ValueError("repository move disagrees with GitHub")
+
+
+def check_dependencies(manifest, packages, former_names=None):
+    """Require selectable prerequisites in a validated snapshot."""
+    for dependency in manifest.get("dependencies", []):
+        key, required = contracts.coordinate(dependency)
+        if former_names:
+            key = former_names.get(key, key)
+        package = packages.get(key)
+        if (
+            not package
+            or package["repository"].lower() != key
+            or not any(
+                item["tag"] == required and item["status"] in ("active", "deprecated")
+                for item in package["releases"]
+            )
+        ):
+            raise ValueError(f"unavailable dependency: {key}:{required}")
+
+
+def _verify(client, repository, tag, packages, former_names):
     source = _snapshot(client, repository, tag)
     for key, package in packages.items():
         if (key == repository) != (package["repositoryId"] == source.repository_id):
@@ -348,18 +383,7 @@ def _verify(client, repository, tag, packages):
         metadata, raw = override.download(client, MAX_METADATA, keep=True)
     manifest = contracts.parse("release", raw)
     expected = contracts.advertised_assets(manifest, repository)
-    for dependency in manifest.get("dependencies", []):
-        key, required = contracts.coordinate(dependency)
-        package = packages.get(key)
-        if (
-            not package
-            or package["repository"].lower() != key
-            or not any(
-                item["tag"] == required and item["status"] in ("active", "deprecated")
-                for item in package["releases"]
-            )
-        ):
-            raise ValueError(f"unavailable dependency: {key}:{required}")
+    check_dependencies(manifest, packages, former_names)
 
     records = []
     remaining = MAX_TOTAL
@@ -394,14 +418,17 @@ def _verify(client, repository, tag, packages):
     return candidate
 
 
-def verify_release(request, packages, *, token=None, transport=https_get):
+def verify_release(request, packages, *, token=None, transport=https_get, former_names=None):
     """Verify a v1 request against validated packages keyed by lowercase owner/repo.
 
+    Only supply verified former names for rechecking already approved manifests.
     Return a one-release package. Raise ValueError on failure; never update history.
     """
     try:
         contracts.validate("request", request)
         repository = request["repository"].lower()
-        return _verify(_GitHub(repository, token, transport), repository, request["tag"], packages)
+        return _verify(
+            _GitHub(repository, token, transport), repository, request["tag"], packages, former_names
+        )
     except (KeyError, TypeError, AttributeError, RecursionError) as error:
         raise ValueError("invalid or incomplete GitHub response or document") from error

@@ -26,7 +26,7 @@ def check_snapshot_ids(packages):
     return names
 
 
-def _snapshot(packages, history):
+def check_snapshot(packages, history):
     aliases = {}
     if history is not None:
         validate("aliases", history)
@@ -44,7 +44,7 @@ def _snapshot(packages, history):
     return names, aliases
 
 
-def _immutable(release):
+def immutable_evidence(release):
     # Package validation already binds each URL to the exact repository and asset ID.
     evidence = release.copy()
     evidence.pop("status")
@@ -65,7 +65,7 @@ def _check_releases(key, before, after):
         new = proposed.get(tag)
         if new is None:
             raise ValueError(f"removed release: {key}:{tag}")
-        if _immutable(old) != _immutable(new):
+        if immutable_evidence(old) != immutable_evidence(new):
             raise ValueError(f"changed release evidence: {key}:{tag}")
         if "advisory" in old and "advisory" not in new:
             raise ValueError(f"removed advisory: {key}:{tag}")
@@ -78,8 +78,8 @@ def _check_releases(key, before, after):
 
 def check_history(before, after, *, before_aliases=None, after_aliases=None):
     """Raise ValueError on unsafe changes. Supply both alias documents once moves begin."""
-    previous, reserved = _snapshot(before, before_aliases)
-    current, proposed = _snapshot(after, after_aliases)
+    previous, reserved = check_snapshot(before, before_aliases)
+    current, proposed = check_snapshot(after, after_aliases)
     required = reserved.copy()
     for repo_id, key in previous.items():
         if key in after and after[key]["repositoryId"] != repo_id:
