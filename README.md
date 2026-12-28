@@ -66,4 +66,5 @@ The [inactive registration templates](docs/registration.md) follow the review pr
 [zero-infra-mod-registry](https://github.com/Chiv2-Community/zero-infra-mod-registry):
 a publisher requests registration, automation opens a verified PR, a
 maintainer approves it, and a validated `db` snapshot serves consumers.
-See [snapshot publication](https://github.com/Jacoby6000/rusty-smithy-plugin-registry/issues/6).
+See [snapshot publication](docs/publishing.md) for the offline rehearsal,
+activation checklist and recovery procedure. Publication is inactive.

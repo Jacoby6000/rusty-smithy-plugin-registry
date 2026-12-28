@@ -58,8 +58,11 @@ def _transition(before, after):
     previous = {p["repositoryId"]: p for p in old.values()}
     former = former_names(new, proposed)
     approved = {(rid, r["tag"]) for rid, p in previous.items() for r in p["releases"]}
+    moved = set()
     for key, package in new.items():
         rid = package["repositoryId"]
+        if rid in previous and previous[rid]["repository"] != package["repository"]:
+            moved.add(rid)
         for release in package["releases"]:
             tag = release["tag"]
             existing = (rid, tag) in approved
@@ -75,22 +78,25 @@ def _transition(before, after):
                     if dep not in new or (new[dep]["repositoryId"], required) not in approved:
                         raise ValueError(f"dependency must already be approved: {dep}:{required}")
             check_dependencies(manifest, new, former if existing else None)
-    return previous, new, former
+    return moved, new, former
 
 
-def validate_transition(before: Path, after: Path) -> None:
-    """Replay one approved transition offline, including prerequisite eligibility."""
-    _transition(before, after)
+def validate_transition(before: Path, after: Path) -> set[int]:
+    """Replay offline and return moved repository IDs for verification at the tip."""
+    moved, _, _ = _transition(before, after)
+    return moved
 
 
-def validate_candidate(before: Path, after: Path, *, token=None, transport=https_get) -> None:
+def validate_candidate(
+    before: Path, after: Path, *, token=None, transport=https_get, earlier_moves=()
+) -> None:
     """Check a transition and verify current identities and selectable releases."""
-    previous, new, former = _transition(before, after)
+    moved, new, former = _transition(before, after)
+    moved.update(earlier_moves)
     for key, package in new.items():
         repository = package["repository"]
         rid = package["repositoryId"]
-        prior = previous.get(rid)
-        if prior and prior["repository"] != repository:
+        if rid in moved:
             try:
                 verify_move(package, token=token, transport=transport)
             except ValueError as error:
