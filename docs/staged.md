@@ -140,6 +140,5 @@ the real tag and commit, a new version, uploaded bytes and exact selectable
 prerequisite tags. For a [move](history.md#verify-a-move), retain the
 reviewed ID, evidence and former names. Check withdrawals before installing.
 
-Only after authorization and [activation](registration.md#separate-activation)
-should a publisher request review of an actual published release. Generate a
-fresh request and verify its live evidence independently.
+For an authorized public release, follow [registration](registration.md).
+Generate a fresh request and verify the live evidence independently.

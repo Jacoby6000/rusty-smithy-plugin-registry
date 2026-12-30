@@ -1,8 +1,9 @@
 # rusty-smithy-plugin-registry
 
 This catalog lists reviewed Smithy models and executable build plugins from
-GitHub Releases. The v1 contract is a draft. Registration is inactive and
-the catalog is empty. The files under `examples/` contain fictitious releases.
+GitHub Releases. The v1 contract is a draft.
+[Register a release](https://github.com/Smithplates/rusty-smithy-plugin-registry/issues/new?template=register.yml)
+to request review. The files under `examples/` contain fictitious releases.
 
 Consumers resolve `Smithplates/rusty-smithy-plugin-registry@main` once and
 read the [search index](plugin_db/search-index.json), package list and
@@ -32,12 +33,14 @@ manifest bytes and every downloaded asset is a separate registration step.
 ## Request review
 
 Run the [local upload checks](docs/publisher.md#before-tagging) before tagging.
-After [registration activation](docs/registration.md#separate-activation),
-enrolled publishers should use the [protected tag workflow](docs/publisher.md#protected-tag-workflow).
+After publishing, [submit the repository and tag](docs/publisher.md#manual-request)
+once. Check [Prepare release review](https://github.com/Smithplates/rusty-smithy-plugin-registry/actions/workflows/register.yml)
+for your issue number, the review PR or a diagnostic.
+
+Enrolled publishers can use the [protected tag workflow](docs/publisher.md#protected-tag-workflow).
 The [implementation actions](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/README.md)
 let one tag push build, publish and request review in separate jobs.
-The [manual form](docs/publisher.md#manual-request) remains available to all
-publishers. Existing integrations can still use the
+If automation submitted the request, skip the manual form. Existing integrations can use the
 [published release event](docs/publisher.md#published-release-event).
 Only an independently reviewed catalog merge makes a release selectable.
 
@@ -93,24 +96,25 @@ to the package: two publishers may offer the same ID.
 | Search index | Registry tooling | [Release summary](examples/search-index.json) | [Search](schemas/v1/search.schema.json) |
 
 See the [v1 contract](docs/v1.md) for protocol, identity and integrity rules.
-The [inactive registration templates](docs/registration.md) follow the review process in
+The [registration workflows](docs/registration.md) follow the review process in
 [zero-infra-mod-registry](https://github.com/Chiv2-Community/zero-infra-mod-registry):
 a publisher requests registration, automation opens a verified PR, a
 maintainer approves it, and consumers read the merged snapshot.
 See the [offline rehearsal](docs/rehearsal.md) and
-[activation checklist](docs/registration.md#separate-activation).
+[operating checklist](docs/registration.md#operate-registration).
 
 ## Update the registry tools
 
 The [implementation repository](https://github.com/Smithplates/rusty-smithy-registry-impl#development)
-owns the Python package, tests and Docker image. The [catalog workflow](.github/workflows/contracts.yml),
+owns the Python package, tests and Docker image. The [catalog workflows](.github/workflows/),
 [publisher actions](actions/) and [registration templates](templates/registration/)
 use its setup action on GitHub-hosted Linux runners. Before the first release,
 the action builds the reviewed source revision. For a tagged version it
 verifies the GHCR image's provenance against that revision and runs by digest.
 A failed pull or verification stops the job.
 
-Update all implementation action pins and the `pyproject.toml` source to the
+Keep the deployed workflows and issue form identical to their tested
+templates. Update all implementation action pins and the `pyproject.toml` source to the
 same full reviewed implementation commit. Match the package version, run
 `uv lock`, and review the lock and CI results together. Align these pins
 before tagging the first implementation release. Pin the publisher examples
