@@ -46,8 +46,10 @@ before enabling either privileged job:
 5. Require fresh release approval and the publisher's full checks. Smoke-test
    the staged executables and retain the independent codec check. The
    generator's [pre-tag review](https://github.com/Smithplates/Smithplates/blob/main/docs/contributing/release.md#before-tagging)
-   still has gaps in the benchmark and upgrade/rollback comparisons.
-   Keep publication disabled while any gate is missing.
+   requires the verified candidate archive and matching checkout. Check that
+   the paired benchmark qualifies for HTTP, SQL and combined builds and that
+   upgrade and rollback both pass. Keep publication disabled until all
+   checks and required approvals are complete.
 
 ### Verify the first request
 
