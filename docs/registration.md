@@ -1,7 +1,8 @@
 # Request and review a release
 
-**Inactive.** The [form and workflows](../templates/registration/) are templates.
-The following procedure applies after a separate activation decision.
+The [trusted PR validator](../.github/workflows/validate.yml) runs on PRs to
+`main`. Issue registration is still closed. The publisher steps below apply
+once the [form and intake workflow](../templates/registration/) are enabled.
 In [Smithplates/rusty-smithy-plugin-registry](https://github.com/Smithplates/rusty-smithy-plugin-registry),
 merging a reviewed catalog PR to `main` publishes the snapshot. Consumers
 read only `main`, [pinned to one commit](v1.md#consumer-snapshot).
@@ -156,9 +157,9 @@ issue edits, retries and the review diff.
    Direct validation needs read access to contents and PRs only. Use the
    job-scoped `GITHUB_TOKEN` and GitHub-hosted `ubuntu-24.04` runners with
    Bash, Docker, Python 3.11+, Git and `gh`.
-3. In a separately reviewed change copy `templates/registration/validate.yml`
-   to `.github/workflows/validate.yml`. Confirm trusted validation and the
-   human reopen procedure before accepting issues. Then copy `register.yml`
+3. Check that `.github/workflows/validate.yml` matches its tested template.
+   Confirm trusted validation and the human reopen procedure before accepting
+   issues. Then copy `register.yml`
    to `.github/workflows/register.yml` and `issue.yml` to
    `.github/ISSUE_TEMPLATE/register.yml`. Keep all checkout refs pinned to
    `github.workflow_sha` with credential persistence disabled. Pin actions,

@@ -1,0 +1,33 @@
+name: Validate registry PR
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+permissions:
+  contents: read
+  pull-requests: read
+env:
+  TOOL_SHA: ${{ github.workflow_sha }}
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: tools
+        uses: Smithplates/rusty-smithy-registry-impl@256a0025bf48437953bacbaa8c151bfb511fa2ab
+      - env:
+          IMAGE: ${{ steps.tools.outputs.image }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm --read-only --user "$(id -u):$(id -g)" --tmpfs /tmp:mode=1777 \
+            -v "$GITHUB_WORKSPACE:/catalog:ro" -v "$GITHUB_WORKSPACE/.git:/catalog/.git" \
+            -v "$GITHUB_EVENT_PATH:/event:ro" -e GITHUB_EVENT_PATH=/event \
+            -v "$GITHUB_STEP_SUMMARY:/summary" -e GITHUB_STEP_SUMMARY=/summary \
+            -e GH_TOKEN -e TOOL_SHA -e GITHUB_REPOSITORY -e RUNNER_TEMP=/tmp \
+            "$IMAGE" registry_tools.registration_workflow validate
+          cat "$GITHUB_STEP_SUMMARY"
