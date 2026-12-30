@@ -33,9 +33,11 @@ manifest bytes and every downloaded asset is a separate registration step.
 ## Request review
 
 Run the [local upload checks](docs/publisher.md#before-tagging) before tagging.
-After publishing, [submit the repository and tag](docs/publisher.md#manual-request)
-once. Check [Prepare release review](https://github.com/Smithplates/rusty-smithy-plugin-registry/actions/workflows/register.yml)
-for your issue number, the review PR or a diagnostic.
+When intake is enabled, [submit the published repository and tag](docs/publisher.md#manual-request)
+once. Find your issue number in [Prepare release review](https://github.com/Smithplates/rusty-smithy-plugin-registry/actions/workflows/register.yml).
+Check the summary for the PR link and failed step logs for diagnostics.
+If intake was paused, comment `retry` on the same issue when it resumes.
+See [request status and retries](docs/registration.md#publishers).
 
 Enrolled publishers can use the [protected tag workflow](docs/publisher.md#protected-tag-workflow).
 The [implementation actions](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/README.md)
