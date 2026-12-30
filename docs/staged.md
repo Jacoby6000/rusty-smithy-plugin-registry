@@ -117,7 +117,7 @@ same commit SHA for every catalog file.
 ## Registration order
 
 These are proposed coordinates. Start with an independently approved
-generator or model package. Verify its [first request](publisher.md#verify-the-first-request)
+generator or model package. Verify its [first request](publisher-automation.md#verify-the-first-request)
 through consumer lookup before proceeding. Each provider must wait until
 its exact prerequisites are merged and selectable on catalog `main`:
 
@@ -140,5 +140,5 @@ the real tag and commit, a new version, uploaded bytes and exact selectable
 prerequisite tags. For a [move](history.md#verify-a-move), retain the
 reviewed ID, evidence and former names. Check withdrawals before installing.
 
-For an authorized public release, follow [registration](registration.md).
+For an authorized public release, follow the [publishing guide](publisher.md).
 Generate a fresh request and verify the live evidence independently.

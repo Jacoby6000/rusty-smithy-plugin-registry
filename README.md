@@ -1,14 +1,19 @@
 # rusty-smithy-plugin-registry
 
 This catalog lists reviewed Smithy models and executable build plugins from
-GitHub Releases. The v1 contract is a draft.
-[Register a release](https://github.com/Smithplates/rusty-smithy-plugin-registry/issues/new?template=register.yml)
-to request review. The files under `examples/` contain fictitious releases.
+GitHub Releases. The v1 contract is a draft. The files under `examples/`
+contain fictitious releases.
 
 Consumers resolve `Smithplates/rusty-smithy-plugin-registry@main` once and
 read the [search index](plugin_db/search-index.json), package list and
 package records at that commit. Merging a reviewed change to `main` makes
 the new snapshot available. See the [consumer contract](docs/v1.md#consumer-snapshot).
+
+## Request review
+
+[Check and publish your files](docs/publisher.md) or
+[register an existing release](https://github.com/Smithplates/rusty-smithy-plugin-registry/issues/new?template=register.yml).
+Only [automated requests](docs/publisher-automation.md) require enrollment.
 
 ## Check a manifest
 
@@ -29,22 +34,6 @@ Replace `examples/rusty-smithy.json` with your manifest. Success is silent.
 Validation errors print a diagnostic and return a nonzero exit status.
 `package` checks the record's internal consistency. Verifying the original
 manifest bytes and every downloaded asset is a separate registration step.
-
-## Request review
-
-Run the [local upload checks](docs/publisher.md#before-tagging) before tagging.
-When intake is enabled, [submit the published repository and tag](docs/publisher.md#manual-request)
-once. Find your issue number in [Prepare release review](https://github.com/Smithplates/rusty-smithy-plugin-registry/actions/workflows/register.yml).
-Check the summary for the PR link and failed step logs for diagnostics.
-If intake was paused, comment `retry` on the same issue when it resumes.
-See [request status and retries](docs/registration.md#publishers).
-
-Enrolled publishers can use the [protected tag workflow](docs/publisher.md#protected-tag-workflow).
-The [implementation actions](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/README.md)
-let one tag push build, publish and request review in separate jobs.
-If automation submitted the request, skip the manual form. Existing integrations can use the
-[published release event](docs/publisher.md#published-release-event).
-Only an independently reviewed catalog merge makes a release selectable.
 
 ## Rehearse a set of releases
 
@@ -99,9 +88,7 @@ to the package: two publishers may offer the same ID.
 
 See the [v1 contract](docs/v1.md) for protocol, identity and integrity rules.
 The [registration workflows](docs/registration.md) follow the review process in
-[zero-infra-mod-registry](https://github.com/Chiv2-Community/zero-infra-mod-registry):
-a publisher requests registration, automation opens a verified PR, a
-maintainer approves it, and consumers read the merged snapshot.
+[zero-infra-mod-registry](https://github.com/Chiv2-Community/zero-infra-mod-registry).
 See the [offline rehearsal](docs/rehearsal.md) and
 [operating checklist](docs/registration.md#operate-registration).
 
