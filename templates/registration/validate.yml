@@ -30,3 +30,4 @@ jobs:
             -v "$GITHUB_STEP_SUMMARY:/summary" -e GITHUB_STEP_SUMMARY=/summary \
             -e GH_TOKEN -e TOOL_SHA -e GITHUB_REPOSITORY -e RUNNER_TEMP=/tmp \
             "$IMAGE" registry_tools.registration_workflow validate
+          cat "$GITHUB_STEP_SUMMARY"
