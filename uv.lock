@@ -319,12 +319,12 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "rusty-smithy-registry-impl", git = "https://github.com/Smithplates/rusty-smithy-registry-impl.git?rev=174de88dfb40730b9d5f74aaddcebc549dba5992" }]
+requires-dist = [{ name = "rusty-smithy-registry-impl", git = "https://github.com/Smithplates/rusty-smithy-registry-impl.git?rev=256a0025bf48437953bacbaa8c151bfb511fa2ab" }]
 
 [[package]]
 name = "rusty-smithy-registry-impl"
 version = "0.1.0"
-source = { git = "https://github.com/Smithplates/rusty-smithy-registry-impl.git?rev=174de88dfb40730b9d5f74aaddcebc549dba5992#174de88dfb40730b9d5f74aaddcebc549dba5992" }
+source = { git = "https://github.com/Smithplates/rusty-smithy-registry-impl.git?rev=256a0025bf48437953bacbaa8c151bfb511fa2ab#256a0025bf48437953bacbaa8c151bfb511fa2ab" }
 dependencies = [
     { name = "jsonschema" },
     { name = "referencing" },

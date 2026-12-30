@@ -29,15 +29,32 @@ Validation errors print a diagnostic and return a nonzero exit status.
 `package` checks the record's internal consistency. Verifying the original
 manifest bytes and every downloaded asset is a separate registration step.
 
-See [publisher checks and requests](docs/publisher.md) to test staged
-uploads, generate a manual request and evaluate the inactive Actions examples.
+## Request review
+
+Run the [local upload checks](docs/publisher.md#before-tagging) before tagging.
+After [registration activation](docs/registration.md#separate-activation),
+enrolled publishers should use the [protected tag workflow](docs/publisher.md#protected-tag-workflow).
+The [implementation actions](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/README.md)
+let one tag push build, publish and request review in separate jobs.
+The [manual form](docs/publisher.md#manual-request) remains available to all
+publishers. Existing integrations can still use the
+[published release event](docs/publisher.md#published-release-event).
+Only an independently reviewed catalog merge makes a release selectable.
 
 ## Rehearse a set of releases
 
-Stage each manifest and its assets in a separate directory under
-`ROOT/releases/Smithplates/`. Run `uv run --locked python -I -m registry_tools.rehearse ROOT`
-to verify the uploads and build disposable requests, records and indexes.
-See [staging and offline lookup](docs/staged.md) for the layout and checks.
+Follow the [five-package rehearsal](docs/staged.md) to stage the manifests
+and declared assets under `ROOT/releases/Smithplates/` outside this checkout.
+After `uv sync --locked`, build disposable requests, records and indexes:
+
+```sh
+uv run --locked --offline python -I -m registry_tools.rehearse ROOT --tag Smithplates/Smithplates:rust-v0.1.0
+uv run --locked --offline python -I -m registry_tools.indexes --root ROOT --check
+```
+
+The generator uses `rust-v0.1.0`. The other four packages use the default
+`v0.1.0`. Check the [exact prerequisites](docs/staged.md#registration-order)
+before releasing a provider.
 
 ## Rebuild the catalog
 
@@ -94,7 +111,9 @@ verifies the GHCR image's provenance against that revision and runs by digest.
 A failed pull or verification stops the job.
 
 Update all implementation action pins and the `pyproject.toml` source to the
-same full release commit. Match the package version, run `uv lock`, and
-review the lock and CI results together. To roll back the tooling, restore
-the preceding pins and lock in a new PR. Refresh the publisher example pins
-after the registry changes merge.
+same full reviewed implementation commit. Match the package version, run
+`uv lock`, and review the lock and CI results together. Align these pins
+before tagging the first implementation release. Pin the publisher examples
+to a reviewed catalog commit containing the updated actions. Keep that
+commit reachable on `main` when merging. To roll back the tooling,
+restore a compatible set of reviewed pins and its lock in a new PR.

@@ -8,8 +8,12 @@ read only `main`, [pinned to one commit](v1.md#consumer-snapshot).
 
 ## Publishers
 
-1. Publish a [v1 release](v1.md) and register its prerequisites first.
-2. Open **Register a release**. Keep `[Register] ` at the start of the title.
+1. Confirm all [exact prerequisites](staged.md#registration-order) are
+   selectable on catalog `main` before publishing a [v1 release](v1.md).
+   Enrolled packages should use the [protected tag workflow](publisher.md#protected-tag-workflow).
+   If automation opened the issue, verify the request below and go to step 3.
+2. For a [manual request](publisher.md#manual-request), open **Register a release**.
+   Keep `[Register] ` at the start of the title.
    Replace the example repository and tag with the exact release coordinate.
    Submit one request. The rendered issue body looks like this:
 
