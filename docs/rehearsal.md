@@ -1,5 +1,8 @@
 # Rehearse the first registrations
 
+To check your own staged files without Git, use the
+[disposable catalog CLI](staged.md).
+
 Use a local checkout with Git, Python 3.11 or newer, `uv` and an executable
 temporary directory. From the repository root:
 

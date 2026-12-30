@@ -26,11 +26,8 @@ def request(repository, tag):
     return data
 
 
-def check_stage(directory, repository, packages, aliases=None):
-    """Check flat upload inputs without importing, unpacking or executing them."""
-    repository = contracts.validate_repository(repository)
-    if aliases is not None and repository in aliases["aliases"]:
-        raise ValueError("reserved alias; use the current repository name")
+def read_stage(directory):
+    """Read bounded metadata and list regular files without opening payloads."""
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("expected a staging directory")
     files = {path.name: path for path in directory.iterdir()}
@@ -42,8 +39,16 @@ def check_stage(directory, repository, packages, aliases=None):
     if verifier.MANIFEST not in files:
         raise ValueError("stage rusty-smithy.json")
     with files[verifier.MANIFEST].open("rb") as stream:
-        _, raw = verifier.measure(stream, verifier.MAX_METADATA, keep=True)
-    manifest = contracts.parse("release", raw)
+        metadata, raw = verifier.measure(stream, verifier.MAX_METADATA, keep=True)
+    return contracts.parse("release", raw), files, metadata
+
+
+def check_stage(directory, repository, packages, aliases=None):
+    """Check flat uploads and return measured sizes and digests by filename."""
+    repository = contracts.validate_repository(repository)
+    if aliases is not None and repository in aliases["aliases"]:
+        raise ValueError("reserved alias; use the current repository name")
+    manifest, files, metadata = read_stage(directory)
     prior = packages.get(repository)
     if prior and any(r["manifest"]["version"] == manifest["version"] for r in prior["releases"]):
         raise ValueError("package version already registered")
@@ -51,13 +56,16 @@ def check_stage(directory, repository, packages, aliases=None):
     verifier.check_dependencies(manifest, packages)
     if set(files) != {verifier.MANIFEST, *assets}:
         raise ValueError("stage only the exact declared assets and manifest")
+    proofs = {verifier.MANIFEST: metadata}
     remaining = verifier.MAX_TOTAL
     for name, digest in assets.items():
         with files[name].open("rb") as stream:
             proof, _ = verifier.measure(stream, min(verifier.MAX_ASSET, remaining))
         if digest != proof["sha256"]:
             raise ValueError("staged SHA-256 differs from the manifest")
+        proofs[name] = proof
         remaining -= proof["size"]
+    return proofs
 
 
 def authorize(env, event):
