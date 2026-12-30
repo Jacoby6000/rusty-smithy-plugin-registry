@@ -12,7 +12,7 @@ the new snapshot available. See the [consumer contract](docs/v1.md#consumer-snap
 ## Request review
 
 [Check and publish your files](docs/publisher.md) or
-[register an existing release](https://github.com/Smithplates/rusty-smithy-plugin-registry/issues/new?template=register.yml).
+[register an existing release](docs/publisher.md#manual-request).
 Only [automated requests](docs/publisher-automation.md) require enrollment.
 
 ## Check a manifest

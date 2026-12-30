@@ -2,7 +2,7 @@
 
 ## Publishers
 
-[Publishing guide](publisher.md) · [Registration form](https://github.com/Smithplates/rusty-smithy-plugin-registry/issues/new?template=register.yml) · [Status and retries](publisher.md#follow-the-review)
+[Check files](publisher.md#before-tagging) · [Request review](publisher.md#manual-request) · [Status and retries](publisher.md#follow-the-review)
 
 ## Maintainers
 
