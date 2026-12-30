@@ -28,6 +28,13 @@ manifest bytes and every downloaded asset is a separate registration step.
 See [publisher checks and requests](docs/publisher.md) to test staged
 uploads, generate a manual request and evaluate the inactive Actions examples.
 
+## Rehearse a set of releases
+
+Stage each manifest and its assets in a separate directory under
+`ROOT/releases/Smithplates/`. Run `uv run --locked python rehearse.py ROOT`
+to verify the uploads and build disposable requests, records and indexes.
+See [staging and offline lookup](docs/staged.md) for the layout and checks.
+
 ## Rebuild the catalog
 
 Keep one reviewed [package history](examples/package.json) at
