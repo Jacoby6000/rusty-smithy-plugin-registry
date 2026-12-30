@@ -23,7 +23,7 @@ uv sync --locked
 Only dependency setup may need network access. The tests use temporary Git
 repositories and in-memory GitHub responses. All names, release IDs and
 bytes are fixtures. The tests run no release assets and make no live requests.
-The [registration templates](registration.md) remain inactive.
+Use [live registration](registration.md) only for real published releases.
 
 ## Author
 

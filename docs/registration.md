@@ -1,8 +1,7 @@
 # Request and review a release
 
-The [trusted PR validator](../.github/workflows/validate.yml) runs on PRs to
-`main`. Issue registration is still closed. The publisher steps below apply
-once the [form and intake workflow](../templates/registration/) are enabled.
+Use [Register a release](https://github.com/Smithplates/rusty-smithy-plugin-registry/issues/new?template=register.yml)
+for one public GitHub release. Each request needs independent review.
 In [Smithplates/rusty-smithy-plugin-registry](https://github.com/Smithplates/rusty-smithy-plugin-registry),
 merging a reviewed catalog PR to `main` publishes the snapshot. Consumers
 read only `main`, [pinned to one commit](v1.md#consumer-snapshot).
@@ -13,8 +12,8 @@ read only `main`, [pinned to one commit](v1.md#consumer-snapshot).
    selectable on catalog `main` before publishing a [v1 release](v1.md).
    Enrolled packages should use the [protected tag workflow](publisher.md#protected-tag-workflow).
    If automation opened the issue, verify the request below and go to step 3.
-2. For a [manual request](publisher.md#manual-request), open **Register a release**.
-   Keep `[Register] ` at the start of the title.
+2. For a [manual request](publisher.md#manual-request), open the form above.
+   Title it `[Register] owner/repo:tag` using the published repository and tag.
    Replace the example repository and tag with the exact release coordinate.
    Submit one request. The rendered issue body looks like this:
 
@@ -31,12 +30,16 @@ read only `main`, [pinned to one commit](v1.md#consumer-snapshot).
    ```
    ````
 
-3. Check **Actions → Prepare release review** for the review PR link, an
-   already-registered result or a diagnostic. Correct the issue or finish the
-   release uploads. The opener or a repository owner, member or collaborator
-   can comment `retry` on the open issue. Each attempt reads the **current**
+3. Find your issue number in [Prepare release review](https://github.com/Smithplates/rusty-smithy-plugin-registry/actions/workflows/register.yml).
+   The summary links to the review PR or reports an existing registration.
+   For failures, open the failed step's log. Correct the issue or finish the
+   release uploads. If the run is missing or both jobs were skipped, check
+   the title prefix and ask a maintainer to confirm intake is enabled.
+4. To try again, the opener or a repository owner, member or collaborator
+   can comment `retry` on the open issue. Requests submitted during a pause
+   need this comment after intake resumes. Each attempt reads the **current**
    issue. Edits alone and comments on PRs do not start registration.
-4. For conflicting evidence, stop and investigate. Use a new version and tag
+5. For conflicting evidence, stop and investigate. Use a new version and tag
    for corrections. Follow the [download retry guidance](verification.md).
 
 ## Maintainers
@@ -92,8 +95,9 @@ the live base and PR head before and after validation.
   the exact current `main` and PR head SHAs in its summary. A target workflow
   runs in the base context. Its green status alone cannot certify a PR head.
   [Events from `GITHUB_TOKEN`](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
-  can suppress downstream runs or require approval. If absent, have a human
-  maintainer close and reopen the PR. Check the new run. Never bypass a
+  can suppress downstream runs or require approval. If prompted, inspect
+  the PR and select **Approve workflows to run**. For missing validation,
+  have a maintainer close and reopen the PR. Check the new run. Never bypass a
   missing, stale or failed validation.
 - Confirm publisher authority, the exact release and dependency coordinates,
   metadata provenance, hashes, plugin arguments and targets. Inspect the
@@ -143,25 +147,39 @@ uv sync --locked
 The offline fixtures exercise simulated GitHub responses, local Git refs,
 issue edits, retries and the review diff.
 
-## Separate activation
+## Operate registration
 
-1. Review the code, action pins and lockfile on the protected default branch
-   `main`. Require current branches, independent maintainer approval and
-   dismissal of stale reviews. Disable rebase merges. Allow squash merges,
-   merge commits or both. Prevent force pushes, direct pushes and bot bypass.
-   Restrict edits to registration branches. Enforce the manual SHA
-   comparison above. Keep publisher secrets out of these jobs.
-2. Enable Issues and Actions. Allow GitHub Actions to create PRs in repository
-   settings. The verifier needs `contents: read` and `issues: read`; the
-   writer needs `contents: write`, `pull-requests: write` and `issues: read`.
-   Direct validation needs read access to contents and PRs only. Use the
-   job-scoped `GITHUB_TOKEN` and GitHub-hosted `ubuntu-24.04` runners with
-   Bash, Docker, Python 3.11+, Git and `gh`.
-3. Check that `.github/workflows/validate.yml` matches its tested template.
-   Confirm trusted validation and the human reopen procedure before accepting
-   issues. Then copy `register.yml`
-   to `.github/workflows/register.yml` and `issue.yml` to
-   `.github/ISSUE_TEMPLATE/register.yml`. Keep all checkout refs pinned to
-   `github.workflow_sha` with credential persistence disabled. Pin actions,
-   including `Smithplates/rusty-smithy-registry-impl`, to full reviewed commit
-   IDs. Keep the implementation pin, local uv dependency and lockfile in sync.
+Before enabling intake, confirm these settings in the public registry:
+
+1. Protect default branch `main` with current PRs, required `contracts` and
+   `validate` checks from GitHub Actions, one independent approval, last-push
+   approval and dismissal of stale reviews. Require resolved conversations.
+   Disable rebase merges, direct pushes, force pushes, deletion and bypass.
+   Allow creation of `registration/*` branches and block updates and deletion.
+2. Keep Issues and Actions enabled. In **Actions → General**, keep the token
+   default read-only. Enable **Allow GitHub Actions to create and approve
+   pull requests** where permitted by the organization. The writer uses this
+   combined setting only for creation. It needs `contents: write`,
+   `pull-requests: write` and `issues: read`. Verification needs read access
+   to contents and issues. Validation needs read access to contents and PRs.
+   Use only the job-scoped `GITHUB_TOKEN` on GitHub-hosted runners.
+3. In **Actions → Policies**, allow `pull_request_target` specifically for
+   [validate.yml](../.github/workflows/validate.yml). GitHub
+   [blocks this event by default](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
+   on public repositories. Verify that organization policies permit outside
+   publishers to trigger issue and PR checks. Confirm the trusted SHAs on a
+   fresh PR and after a maintainer closes and reopens it.
+4. Check that the [form](../.github/ISSUE_TEMPLATE/register.yml) and both
+   workflows match their [tested templates](../templates/registration/).
+   Keep trusted checkouts pinned to `github.workflow_sha` with credential
+   persistence disabled. Review the [implementation pins and lock](../README.md#update-the-registry-tools).
+5. Enable [register.yml](../.github/workflows/register.yml) and set the
+   **repository** Actions variable `REGISTRY_REGISTRATION_ENABLED` to `true`.
+   Leave the organization variable unset. Check the first real request
+   through [consumer lookup](publisher.md#verify-the-first-request).
+
+To pause intake, disable **Prepare release review** and set the variable
+to `false`. The publisher preflight checks workflow state. Cancel pending
+intake runs, reconcile any created branches and PRs, and leave trusted
+validation enabled. After restoring the checks above, resume with `retry`
+on each outstanding request. Never replay an uncertain write blindly.

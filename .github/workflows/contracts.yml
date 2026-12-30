@@ -13,10 +13,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Compare the active validator with its tested template
+      - name: Compare registration files with their tested templates
         run: |
-          test ! -L .github/workflows/validate.yml
-          cmp templates/registration/validate.yml .github/workflows/validate.yml
+          compare() {
+            test ! -L "$2"
+            cmp "templates/registration/$1" "$2"
+          }
+          compare validate.yml .github/workflows/validate.yml
+          compare register.yml .github/workflows/register.yml
+          compare issue.yml .github/ISSUE_TEMPLATE/register.yml
       - id: tools
         uses: Smithplates/rusty-smithy-registry-impl@256a0025bf48437953bacbaa8c151bfb511fa2ab
       - name: Check the snapshot, examples and action contracts

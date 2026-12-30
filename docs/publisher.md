@@ -1,10 +1,10 @@
 # Check a release and request review
 
-**Registration is inactive.** Keep the [test publisher](../examples/publisher/)
-and [registration templates](../templates/registration/) outside active
-workflows. Use the local checks and [offline rehearsal](staged.md) now.
-Tagging, publishing, requesting review and merging a catalog PR each need
-separate authorization.
+Any publisher can [request review](#manual-request) of a public GitHub
+release. Run the [local checks](#before-tagging) first. Keep the
+[test publisher](../examples/publisher/) and [rehearsal data](staged.md)
+out of live submissions. Smithplates publisher enrollment, tagging,
+publication and catalog approval are separate decisions.
 
 ## Protected tag workflow
 
@@ -12,7 +12,7 @@ For enrolled Smithplates packages, use one tag `push` workflow for the
 build, publication and request. A release created with `GITHUB_TOKEN` can
 suppress a downstream `release: published` event. Use only one submission
 path per release. The [published-event action](#published-release-event)
-and [manual request](#manual-request) remain available after activation.
+and [manual request](#manual-request) are also available.
 
 ### Enroll a publisher
 
@@ -39,8 +39,8 @@ before enabling either privileged job:
    attempt of a new protected tag push. Use fresh runners without publisher
    checkout or scripts. Grant `contents: write` only for publication and
    `contents: read` for the request.
-4. Complete [registry activation](registration.md#separate-activation) in a
-   separate review. Confirm trusted PR validation works before opening intake.
+4. Confirm [registration is enabled](registration.md#operate-registration)
+   with a registry maintainer. The repository switch is separate from workflow state.
    The tag actions require `main` as default branch, Issues enabled, and
    `validate.yml` and `register.yml` active.
 5. Require fresh release approval and the publisher's full checks. Smoke-test
@@ -154,9 +154,8 @@ local check cannot establish current GitHub release evidence.
 
 ## Manual request
 
-Every publisher can use this path after activation. From the catalog root,
-generate the form value offline. Use the exact published tag, which may
-differ from the numeric package version:
+From the catalog root, generate the form value offline. Use the exact
+published tag, which may differ from the numeric package version:
 
 ```sh
 uv sync --locked
@@ -164,8 +163,10 @@ uv run --locked --offline python -I -m registry_tools.publisher request example/
 ```
 
 Search open and closed registry issues for this repository and tag. If no
-request exists, paste just the JSON into **Register a release**. Keep the
-`[Register] ` title prefix. The form supplies the heading and code fence.
+request exists, paste just the JSON into
+[Register a release](https://github.com/Smithplates/rusty-smithy-plugin-registry/issues/new?template=register.yml).
+Use a title like `[Register] example/tools:tools-v1.2.3` with your own
+repository and tag. The form supplies the heading and code fence.
 See [review and retry](registration.md) for the rendered body and next steps.
 No registry token, publisher workflow or external service is required.
 
@@ -176,7 +177,7 @@ registry Issues credential. The token can also edit and close registry issues.
 Do not distribute it to third-party publishers. Use the manual form when
 that trust or permission is unavailable.
 
-After registration activation, a maintainer can adapt
+A maintainer can adapt
 [request-registration.yml](../examples/publisher/request-registration.yml):
 
 1. Review the [action](../actions/request-registration/action.yml) and pin
@@ -257,7 +258,8 @@ The [reference publisher](https://github.com/Chiv2-Community/zero-infra-mod-regi
 also supports a [gateway](https://github.com/Chiv2-Community/zero-infra-mod-registry/blob/c49f0850b91c8cfc6cdae0e147aa7207fa36d98d/docs/registry/automated-registry-gateway.md).
 It would keep registry credentials out of publisher repositories, at the cost
 of an HTTPS service, signing-key rotation, durable replay state and monitoring.
-No gateway is implemented or deployed here.
+[Issue #28](https://github.com/Smithplates/rusty-smithy-plugin-registry/issues/28)
+tracks the proposed OIDC submission service.
 
 A separate proposal would need `id-token: write` only on the protected job,
 an established OIDC verifier for GitHub signatures, issuer, exact audience

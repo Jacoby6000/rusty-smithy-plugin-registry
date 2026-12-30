@@ -1,5 +1,5 @@
 name: Register a release
-description: Request review of one published GitHub release.
+description: Request review of one published GitHub release. Add owner/repo:tag after the title prefix.
 title: "[Register] "
 body:
   - type: textarea
