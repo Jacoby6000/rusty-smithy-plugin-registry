@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Jacoby6000/rusty-smithy-plugin-registry/main/schemas/v1/package.schema.json",
+  "$id": "https://raw.githubusercontent.com/Smithplates/rusty-smithy-plugin-registry/main/schemas/v1/package.schema.json",
   "title": "Reviewed package history",
   "type": "object", "additionalProperties": false,
   "required": ["schemaVersion", "repository", "repositoryId", "releases"],

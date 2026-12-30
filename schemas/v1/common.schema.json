@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Jacoby6000/rusty-smithy-plugin-registry/main/schemas/v1/common.schema.json",
+  "$id": "https://raw.githubusercontent.com/Smithplates/rusty-smithy-plugin-registry/main/schemas/v1/common.schema.json",
   "$defs": {
     "text": {"type": "string", "minLength": 1, "pattern": "\\S"},
     "strings": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},

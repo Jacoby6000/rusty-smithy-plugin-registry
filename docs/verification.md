@@ -1,14 +1,17 @@
 # Verify one GitHub release
 
-Use [`verify_release`](../release_verifier.py) in a trusted, read-only step.
-It returns a [v1 package](v1.md) with **one** active release or raises
-`ValueError`. It never installs, unpacks, imports or runs publisher code.
+Use [`verify_release`](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/src/registry_tools/release_verifier.py)
+in a trusted, read-only step. It returns a [v1 package](v1.md) with **one**
+active release or raises `ValueError`. It never installs, unpacks, imports or
+runs publisher code. From the trusted catalog root, run `uv sync --locked`,
+then `uv run --locked --offline python -I` so the verifier loads the approved
+`schemas/v1/`. Live verification needs GitHub access.
 
 ```python
 import os
 
-from contracts import parse
-from release_verifier import verify_release
+from registry_tools.contracts import parse
+from registry_tools.release_verifier import verify_release
 
 
 def candidate(request_bytes, reviewed_package_bytes):
@@ -41,9 +44,10 @@ and all candidate fields as untrusted data when preparing summaries or logs.
 
 ## Evidence and limits
 
-- [Exact tag cases](../fixtures/exact-tags.json) apply to requests, dependencies,
-  package records and search results. Reject version wildcards (`rust-vX`,
-  `rust-v1.2.x-beta`, `1.2.x+build`) and numeric versions ending in `+`
+- [Exact tag cases](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/tests/data/exact-tags.json)
+  apply to requests, dependencies, package records and search results.
+  Reject version wildcards (`rust-vX`, `rust-v1.2.x-beta`, `1.2.x+build`)
+  and numeric versions ending in `+`
   (`1.3+`, `rust-v1.2.3+`). Preserve literal `x` in package names, prerelease
   text and build metadata (`x-v1.2.3`, `1.2.3-x.x.x`, `1.2.3+build.x`).
 - Resolve the public repository and [release by tag](https://docs.github.com/en/rest/releases/releases#get-a-release-by-tag-name).
@@ -94,26 +98,30 @@ Repeating a request measures the bytes again. Compare the candidate with
 the current approved snapshot before appending. An identical release needs
 no change. Preserve existing status and advisories. Never replace a package
 with the candidate. Version uniqueness, historical evidence comparisons
-and reviewed renames belong to [history validation](https://github.com/Jacoby6000/rusty-smithy-plugin-registry/issues/4).
-Revalidate against the latest base before approval.
+and reviewed renames belong to [history validation](history.md).
+Revalidate the [complete PR head](registration.md#maintainers) against current
+`main` before approval. Repeat verification and review if either SHA changes.
 
 ## Offline tests
 
+From the [implementation root](https://github.com/Smithplates/rusty-smithy-registry-impl#development):
+
 ```sh
-uv run --locked --offline python -m unittest -v test_release_verifier
+uv sync --locked
+.venv/bin/python -I -m unittest discover -s tests -t . -p 'test_release_verifier.py' -v
 ```
 
-After `uv sync --locked`, tests need no credentials or network.
+After setup, tests need no credentials or network.
 `transport=` accepts a trusted single-GET callable `(url, *, headers, timeout)`
 returning a context manager with `status`, `headers` and `read(n)`.
 `headers.items()` must expose every field as a string pair, including repeats.
 Field names are case-insensitive. Leave redirects to the verifier and return
 body bytes with any chunk framing removed. The verifier accepts only identity
 content encoding and either a single `Content-Length`, chunked transfer or
-EOF framing. [Fixtures](../test_release_verifier.py) also exercise the default
-HTTP adapter with a simulated HTTPS connection.
+EOF framing. [Fixtures](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/tests/test_release_verifier.py)
+also exercise the default HTTP adapter with a simulated HTTPS connection.
 
 The [reference selector](https://github.com/Chiv2-Community/zero-infra-mod-registry/blob/c49f0850b91c8cfc6cdae0e147aa7207fa36d98d/packages/mod-registry-registration-core/src/mod_registry_registration_core/release_assets.py)
 ([GPL-3.0](https://github.com/Chiv2-Community/zero-infra-mod-registry/blob/c49f0850b91c8cfc6cdae0e147aa7207fa36d98d/LICENSE))
 selects a DLL or a single PAK. This independent implementation uses
-`contracts.advertised_assets` for v1 models and multi-target plugins.
+`registry_tools.contracts.advertised_assets` for v1 models and multi-target plugins.

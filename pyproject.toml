@@ -2,4 +2,7 @@
 name = "rusty-smithy-plugin-registry"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["jsonschema>=4.26,<5", "referencing>=0.37,<1"]
+dependencies = ["rusty-smithy-registry-impl==0.1.0"]
+
+[tool.uv.sources]
+rusty-smithy-registry-impl = { git = "https://github.com/Smithplates/rusty-smithy-registry-impl.git", rev = "174de88dfb40730b9d5f74aaddcebc549dba5992" }

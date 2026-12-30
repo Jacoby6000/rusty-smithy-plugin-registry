@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Jacoby6000/rusty-smithy-plugin-registry/main/schemas/v1/search.schema.json",
+  "$id": "https://raw.githubusercontent.com/Smithplates/rusty-smithy-plugin-registry/main/schemas/v1/search.schema.json",
   "title": "Search index with one row per release",
   "type": "object", "additionalProperties": false,
   "required": ["schemaVersion", "releases"],

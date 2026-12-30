@@ -30,14 +30,14 @@ the executable's `dependencies` array:
 ```
 
 Stage every prerequisite. Missing tags and dependency cycles fail. Keep
-the files unchanged throughout the run. From this checkout, replace `ROOT`
-with the path to the disposable directory:
+the files unchanged throughout the run. From the
+[catalog root](https://github.com/Smithplates/rusty-smithy-plugin-registry),
+replace `ROOT` with the path to the disposable directory:
 
 ```sh
 uv sync --locked
-uv run --locked python rehearse.py ROOT
-uv run --locked --offline python indexes.py --root ROOT --check
-uv run --locked --offline python -m unittest -v test_rehearse
+uv run --locked --offline python -I -m registry_tools.rehearse ROOT
+uv run --locked --offline python -I -m registry_tools.indexes --root ROOT --check
 ```
 
 The CLI is silent on success. It starts with an empty catalog, checks
@@ -58,16 +58,26 @@ Rerunning the command checks for identical output and leaves existing
 files intact. Use a fresh directory for a different set or changed bytes.
 Never copy synthetic records, requests or API URLs into a live catalog.
 
+Run the [staging tests](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/tests/test_rehearse.py)
+from the [implementation root](https://github.com/Smithplates/rusty-smithy-registry-impl#development):
+
+```sh
+uv sync --locked
+.venv/bin/python -I -m unittest discover -s tests -t . -p 'test_rehearse.py' -v
+```
+
 ## Check the consumer
 
 Point the consumer's fixture reader at `ROOT/plugin_db` and `ROOT/releases`
-for one snapshot, for example `fixture=example/catalog@db`. Look up each
+for one snapshot, for example `fixture=example/catalog@main`. Look up each
 lowercase package path and exact tag. Read files under
 `releases/<repository>/<asset>` using the record's case. Explicitly pin
 every prerequisite. Check status, sizes and hashes before caching.
 Review each executable, approve the complete execution plan, disconnect
-the fixture source and repeat the build offline. Compare outputs byte for byte. The registry tests
-use fixture payloads; the build requires working executables.
+the fixture source and repeat the build offline. Compare outputs byte for byte.
+The registry tests use fixture payloads; the build requires working executables.
+For [live lookups](v1.md#consumer-snapshot), resolve `main` once and use the
+same commit SHA for every catalog file.
 
 ## Before requesting real registration
 

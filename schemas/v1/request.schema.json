@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Jacoby6000/rusty-smithy-plugin-registry/main/schemas/v1/request.schema.json",
+  "$id": "https://raw.githubusercontent.com/Smithplates/rusty-smithy-plugin-registry/main/schemas/v1/request.schema.json",
   "title": "Request to register one published GitHub release",
   "type": "object",
   "additionalProperties": false,

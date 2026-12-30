@@ -7,12 +7,13 @@ independent registry verification and maintainer approval of the resulting PR.
 
 ## Before tagging
 
-From this repository's root, with Python 3.11+ and uv:
+From the [catalog root](https://github.com/Smithplates/rusty-smithy-plugin-registry),
+with Python 3.11+ and uv:
 
 ```sh
 uv sync --locked
-uv run --locked --offline python publisher.py check examples/publisher/dist example/tools
-uv run --locked --offline python publisher.py check examples/publisher/broken example/tools
+uv run --locked --offline python -I -m registry_tools.publisher check examples/publisher/dist example/tools
+uv run --locked --offline python -I -m registry_tools.publisher check examples/publisher/broken example/tools
 ```
 
 The first check succeeds silently. The second must exit nonzero: `latest` is
@@ -20,7 +21,7 @@ invalid for the manifest version. For a detailed schema error on a trusted
 local file, run:
 
 ```sh
-uv run --locked --offline python contracts.py release examples/publisher/broken/rusty-smithy.json
+uv run --locked --offline python -I -m registry_tools.contracts release examples/publisher/broken/rusty-smithy.json
 ```
 
 Replace the directory and `example/tools` with your upload directory and
@@ -35,21 +36,46 @@ bytes, [size limits](verification.md) and SHA-256. It never executes the
 payloads. Avoid line-ending conversion after hashing. Publish the same bytes
 if you decide to release.
 
-The [check-release action](../actions/check-release/action.yml) reads `dist/`
-in the publisher workspace. The [PR example](../examples/publisher/check-release.yml)
+## Action pins and runner
+
+Both examples use full commit IDs from the registry. Before using either,
+confirm that the pinned commit belongs to `main`, contains the required
+dependencies and uses the expected `Smithplates` issue destination.
+
+- `Smithplates/rusty-smithy-plugin-registry/actions/check-release@<commit>`
+- `Smithplates/rusty-smithy-plugin-registry/actions/request-registration@<commit>`
+
+Each pin selects the action **and the catalog**. Review and update both pins
+together when new dependencies or corrections land. Use GitHub-hosted
+`ubuntu-24.04` with Bash, Docker, Python 3.11+, Git and the GitHub CLI (`gh`).
+
+Both actions pin the [Smithplates/rusty-smithy-registry-impl setup action](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/action.yml)
+to a full reviewed implementation commit. Setup reads the package version
+from that commit and checks for the matching `vX.Y.Z` tag:
+
+- Only a confirmed absent tag permits a local build using the Dockerfile
+  from that same pinned source. The job runs the resulting image by ID.
+- If the tag exists, setup pulls `ghcr.io/smithplates/rusty-smithy-registry-impl:X.Y.Z`
+  and verifies the immutable digest's GitHub provenance against the
+  implementation repository, release workflow, tag and pinned source commit.
+  The job runs only the verified digest. A failed lookup, pull or verification
+  stops the job. Never fall back to a local build on error.
+
+The [check-release action](../actions/check-release/action.yml) mounts the
+pinned catalog and the publisher's `dist/` read-only. The check runs without
+network access. The [PR example](../examples/publisher/check-release.yml)
 needs `contents: read` and no secrets. It checks out the files with credential
-persistence disabled. Keep this job separate from submission. Both examples
-pin registry code **and the catalog** to a full commit. Review and
-update those pins together when new dependencies or corrections land. A
-successful local check cannot establish current GitHub release evidence.
+persistence disabled. Keep this job separate from submission. A successful
+local check cannot establish current GitHub release evidence.
 
 ## Manual request (available to every publisher after activation)
 
-Generate the form value offline. Use the exact published tag, which may differ
-from the numeric package version:
+From the catalog root, generate the form value offline. Use the exact
+published tag, which may differ from the numeric package version:
 
 ```sh
-uv run --locked --offline python publisher.py request example/tools tools-v1.2.3
+uv sync --locked
+uv run --locked --offline python -I -m registry_tools.publisher request example/tools tools-v1.2.3
 ```
 
 Search open and closed registry issues for this repository and tag. If no
@@ -82,7 +108,7 @@ After registration activation, a maintainer can adapt
    is essential: an edited workflow could bypass action checks entirely.
 3. Store `REGISTRY_ISSUE_TOKEN` only in this environment. Use a short-lived
    or expiring credential restricted to **Issues: write** on
-   `Jacoby6000/rusty-smithy-plugin-registry` alone. Rotate or revoke it on
+   `Smithplates/rusty-smithy-plugin-registry` alone. Rotate or revoke it on
    access changes. The publisher's `GITHUB_TOKEN` needs `contents: read`;
    it cannot create cross-repository issues. No `id-token` permission.
    Keep the submission job free of checkout, publisher scripts and artifacts.
@@ -95,8 +121,9 @@ protected tag, public non-fork repository, immutable repository and owner IDs,
 release ID and publication time. It checks the live tag commit even for
 uploaded metadata and verifies the manifest and assets against the pinned
 catalog. The read step and issue step compare a digest of the event, run ID
-and commit. The writer posts the same JSON as manual registration to a fixed
-registry. Its `issue-url` output is the created issue URL.
+and commit. Only the issue step receives `REGISTRY_ISSUE_TOKEN`. It posts
+the same JSON as manual registration to the fixed registry. Its `issue-url`
+output is the created issue URL.
 
 Keep the concurrency group per release. The action rejects reruns and scans
 open and closed issues for the repository/tag or the numeric repository and
@@ -108,20 +135,26 @@ immutable history checks remain authoritative.
 
 ### Failures
 
-Action errors use fixed guidance. They omit tokens, raw metadata, response
+Publisher command errors use fixed guidance. They omit tokens, raw metadata, response
 bodies and signed asset URLs. Keep debug logging off. Never paste credentials
 or full API responses into issues.
 
 | Failure | Recovery |
 | --- | --- |
+| Image setup fails | Check runner tools, the implementation pin, tag, image availability and attestation. Keep verification enabled. |
 | Staged files fail | Inspect the manifest locally. Recompute digests from the exact output files. |
 | Workflow or identity rejected | Check enrollment, fork status, protected tag, workflow path and commit. After a transfer, review enrollment again. |
 | Release verification fails | Check publication, exact tag, uploads, dependencies, action pin, read permissions and rate limits. Never replace approved bytes. |
 | Issue creation fails or times out | Check open **and closed** requests before using the manual form. Check token expiry, scopes and quotas. For an existing open issue, correct it and comment `retry`. |
 
-Run `uv run --locked --offline python -m unittest -v test_publisher` to exercise
-the sample publisher through simulated release reads, issue submission and
-review preparation. Fixtures use no live credentials or submissions.
+From the [implementation root](https://github.com/Smithplates/rusty-smithy-registry-impl#development),
+exercise the sample publisher through simulated release reads, issue submission
+and review preparation. Fixtures use no live credentials or submissions.
+
+```sh
+uv sync --locked
+.venv/bin/python -I -m unittest discover -s tests -t . -p 'test_publisher.py' -v
+```
 
 ## Optional OIDC gateway assessment
 
