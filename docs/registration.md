@@ -2,7 +2,7 @@
 
 ## Publishers
 
-[Check files](publisher.md#before-tagging) · [Request review](publisher.md#manual-request) · [Status and retries](publisher.md#follow-the-review)
+[Publish a release](publisher.md#before-tagging) · [Open a registration issue](publisher.md#manual-request) · [Status and retries](publisher.md#follow-the-review)
 
 ## Maintainers
 

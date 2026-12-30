@@ -64,7 +64,7 @@ uv run --locked --offline python -I -m registry_tools.indexes --root ROOT --chec
 ```
 
 The CLI is silent on success. It starts with an empty catalog, checks
-uploads with the [publisher checks](publisher.md) and prepares one
+the staged files and prepares one
 [registration](registration.md) at a time, prerequisites first. Local
 responses supply synthetic IDs, tag commits and timestamps. The
 [release verifier](verification.md) streams each original file again.

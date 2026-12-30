@@ -11,14 +11,19 @@ the new snapshot available. See the [consumer contract](docs/v1.md#consumer-snap
 
 ## Request review
 
-[Check and publish your files](docs/publisher.md) or
-[register an existing release](docs/publisher.md#manual-request).
-Only [automated requests](docs/publisher-automation.md) require enrollment.
+[Publish a GitHub release](docs/publisher.md#before-tagging) and
+[open a registration issue](docs/publisher.md#manual-request).
+GitHub Actions verifies new releases and opens a pull request for review.
+Registration requires no local setup or registry credentials.
 
-## Check a manifest
+Enrolled publishers can also [automate issue creation](docs/publisher-automation.md).
 
-Install [uv](https://docs.astral.sh/uv/) and run these commands from the
-repository root. The first command installs the pinned
+## Registry maintenance
+
+### Check a manifest
+
+Maintainers can run these optional checks from the catalog root with
+[uv](https://docs.astral.sh/uv/). The first command installs the pinned
 [registry tools](https://github.com/Smithplates/rusty-smithy-registry-impl).
 The remaining commands run offline and never execute release assets.
 
@@ -30,12 +35,11 @@ uv run --locked --offline python -I -m registry_tools.contracts package examples
 uv run --locked --offline python -I -m registry_tools.contracts search examples/search-index.json
 ```
 
-Replace `examples/rusty-smithy.json` with your manifest. Success is silent.
-Validation errors print a diagnostic and return a nonzero exit status.
+The checks are silent on success. Errors print a diagnostic and return a nonzero exit status.
 `package` checks the record's internal consistency. Verifying the original
 manifest bytes and every downloaded asset is a separate registration step.
 
-## Rehearse a set of releases
+### Rehearse a set of releases
 
 Follow the [five-package rehearsal](docs/staged.md) to stage the manifests
 and declared assets under `ROOT/releases/Smithplates/` outside this checkout.
@@ -50,7 +54,7 @@ The generator uses `rust-v0.1.0`. The other four packages use the default
 `v0.1.0`. Check the [exact prerequisites](docs/staged.md#registration-order)
 before releasing a provider.
 
-## Rebuild the catalog
+### Rebuild the catalog
 
 Keep one reviewed [package history](examples/package.json) at
 `registry/<owner>/<repo>.json`. Use lowercase ASCII path components.

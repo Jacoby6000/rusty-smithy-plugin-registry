@@ -74,10 +74,10 @@ Use GitHub-hosted `ubuntu-24.04` with Bash, Docker, Python 3.11+, Git and `gh`.
 when the implementation tag is confirmed absent. Otherwise require the
 verified image digest. Stop on lookup, pull or attestation failure.
 
-The [check-release action](../actions/check-release/action.yml) checks
+The optional [check-release action](../actions/check-release/action.yml) checks
 `dist/` offline with read-only mounts, `contents: read` and no secrets.
 Disable checkout credential persistence. The [sample files](../examples/publisher/dist/)
-pass the [local check](publisher.md#before-tagging); the [broken manifest](../examples/publisher/broken/)
+pass; the [broken manifest](../examples/publisher/broken/)
 fails because `latest` is invalid.
 
 ## Published release event
