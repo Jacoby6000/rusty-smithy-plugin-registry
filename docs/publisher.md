@@ -1,9 +1,90 @@
 # Check a release and request review
 
-**Inactive examples.** Registration requires [separate activation](registration.md).
-Keep the [test publisher](../examples/publisher/) outside `.github/workflows/`.
-These checks do not publish a release. Every registration still requires an
-independent registry verification and maintainer approval of the resulting PR.
+**Registration is inactive.** Keep the [test publisher](../examples/publisher/)
+and [registration templates](../templates/registration/) outside active
+workflows. Use the local checks and [offline rehearsal](staged.md) now.
+Tagging, publishing, requesting review and merging a catalog PR each need
+separate authorization.
+
+## Protected tag workflow
+
+For enrolled Smithplates packages, use one tag `push` workflow for the
+build, publication and request. A release created with `GITHUB_TOKEN` can
+suppress a downstream `release: published` event. Use only one submission
+path per release. The [published-event action](#published-release-event)
+and [manual request](#manual-request) remain available after activation.
+
+### Enroll a publisher
+
+Keep `SMITHPLATES_RELEASES_ENABLED` unset or false. The five publishers
+still need release tag rules and protected environments. Check each gate
+before enabling either privileged job:
+
+1. Verify the canonical public, non-fork repository and numeric repository
+   and owner IDs on GitHub. Review those literals, the workflow and full
+   action commit pins on protected `main`. Use `.github/workflows/rust-distribution.yml`
+   and `rust-v*` for `Smithplates/Smithplates`; use `.github/workflows/release.yml`
+   and `v*` for the other four. Restrict workflow changes and tag creation
+   to trusted maintainers. Block tag updates and deletions. Enable immutable
+   releases.
+2. Limit both `plugin-release` and `registry-request` environments to the
+   matching protected tags. Require independent reviewers, prevent self-review
+   and disable bypass. Keep the registry Issues credential solely in
+   `registry-request`. Pin the tag actions to one reviewed commit of
+   `Smithplates/rusty-smithy-registry-impl`. See the [implementation README](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/README.md)
+   for inputs and credential setup.
+3. Rehearse the build without write access. Confirm PRs and manual runs
+   cannot publish or submit. Serialize runs per tag. Both privileged jobs
+   must require `vars.SMITHPLATES_RELEASES_ENABLED == 'true'` and the first
+   attempt of a new protected tag push. Use fresh runners without publisher
+   checkout or scripts. Grant `contents: write` only for publication and
+   `contents: read` for the request.
+4. Complete [registry activation](registration.md#separate-activation) in a
+   separate review. Confirm trusted PR validation works before opening intake.
+   The tag actions require `main` as default branch, Issues enabled, and
+   `validate.yml` and `register.yml` active.
+5. Require fresh release approval and the publisher's full checks. Smoke-test
+   the staged executables and retain the independent codec check. The
+   generator's [pre-tag review](https://github.com/Smithplates/Smithplates/blob/main/docs/contributing/release.md#before-tagging)
+   still has gaps in the benchmark and upgrade/rollback comparisons.
+   Keep publication disabled while any gate is missing.
+
+### Verify the first request
+
+Start with one [package without prerequisites](staged.md#registration-order).
+For a provider, confirm every exact dependency is selectable on catalog
+`main` **before tagging**. The publish and request jobs each read current
+catalog `main` once, log its SHA and check prerequisites against that
+read-only snapshot. The two SHAs can differ.
+
+1. After approval, set `SMITHPLATES_RELEASES_ENABLED` to `true` in that
+   repository. A release maintainer creates the protected tag for the exact
+   crate version (`rust-vX.Y.Z` for the generator, `vX.Y.Z` elsewhere) on a
+   reviewed first-parent commit of `main`. Confirm the live tag resolves to
+   that commit and the run uses the reviewed workflow at that SHA.
+2. Before approving `plugin-release`, check the tag build's tests, artifact
+   ID, manifest, filenames and SHA-256 digests. The four smaller packages use
+   `actions/stage`; the generator uses its distribution verifier.
+   `actions/publish-release` takes that run's release artifact by ID.
+   It verifies every draft upload, publishes that draft and compares the
+   immutable release downloads with the build. Inspect any failed draft
+   before taking further action.
+3. Before approving `registry-request`, compare the public release ID,
+   publication time, tag commit, manifest digest and downloaded files with
+   the publish job summary. Include the generator archives and checksums.
+   `actions/request-registration` rechecks the public release without the
+   build artifact. Follow `issue-url` and confirm one `[Register]` issue
+   with the exact repository and tag.
+4. Follow **Prepare release review** to the PR. Require independent
+   [maintainer review](registration.md#maintainers) and a **Validate registry PR**
+   summary showing `Validated` for current `main` and the exact PR head.
+   If the run is missing, have a maintainer close and reopen the PR. Recheck
+   both SHAs before merging.
+5. Resolve catalog `main` once after merge. In that [snapshot](v1.md#consumer-snapshot),
+   find the lowercase repository in the list and the exact active tag in the
+   search index. Compare the package record's release ID, prerequisites,
+   sizes and hashes with the public manifest and declared uploads before
+   proceeding to the next package.
 
 ## Before tagging
 
@@ -38,9 +119,10 @@ if you decide to release.
 
 ## Action pins and runner
 
-Both examples use full commit IDs from the registry. Before using either,
-confirm that the pinned commit belongs to `main`, contains the required
-dependencies and uses the expected `Smithplates` issue destination.
+The PR check and published-event examples use these **catalog** actions.
+Before using either, confirm that the pinned commit belongs to catalog
+`main`, contains the required dependencies and uses the expected
+`Smithplates` issue destination.
 
 - `Smithplates/rusty-smithy-plugin-registry/actions/check-release@<commit>`
 - `Smithplates/rusty-smithy-plugin-registry/actions/request-registration@<commit>`
@@ -68,10 +150,11 @@ needs `contents: read` and no secrets. It checks out the files with credential
 persistence disabled. Keep this job separate from submission. A successful
 local check cannot establish current GitHub release evidence.
 
-## Manual request (available to every publisher after activation)
+## Manual request
 
-From the catalog root, generate the form value offline. Use the exact
-published tag, which may differ from the numeric package version:
+Every publisher can use this path after activation. From the catalog root,
+generate the form value offline. Use the exact published tag, which may
+differ from the numeric package version:
 
 ```sh
 uv sync --locked
@@ -84,7 +167,7 @@ request exists, paste just the JSON into **Register a release**. Keep the
 See [review and retry](registration.md) for the rendered body and next steps.
 No registry token, publisher workflow or external service is required.
 
-## Opt-in direct submission
+## Published release event
 
 Only use this path in an enrolled publisher repository trusted to hold a
 registry Issues credential. The token can also edit and close registry issues.
@@ -99,8 +182,8 @@ After registration activation, a maintainer can adapt
    job condition and action inputs with the canonical public repository name,
    repository ID and owner ID from GitHub. Use reviewed literals. Keep the
    workflow path `.github/workflows/request-registration.yml` in the
-   publisher. Restrict workflow changes and release tag creation, updates
-   and deletion to trusted maintainers.
+   publisher. Restrict workflow changes and tag creation to trusted
+   maintainers. Block tag updates and deletions.
 2. Protect the publisher's `registry-request` environment. Allow only
    protected release tags. Require independent reviewers and prevent
    self-approval and bypass. Before approving, inspect the tagged commit,
@@ -127,13 +210,22 @@ output is the created issue URL.
 
 Keep the concurrency group per release. The action rejects reruns and scans
 open and closed issues for the repository/tag or the numeric repository and
-release marker in the title. It skips PRs, stops after 100 pages of 30 rows
-and never retries a POST. The scan and POST are separate GitHub operations.
+release marker in the title. It skips PRs, checks at most 100 pages of 30
+rows and requires an empty page to confirm the end. It never retries a POST.
+The scan and POST are separate GitHub operations.
 Concurrent manual submissions, deleted issues or edits to both identity fields
 can defeat deduplication. The registry's create-only proposal branches and
 immutable history checks remain authoritative.
 
-### Failures
+## Failures and rollback
+
+Stop further tags, disable `SMITHPLATES_RELEASES_ENABLED` and withhold
+pending approvals. Check running jobs and reconcile GitHub state before
+any manual action. Revoke a suspect credential. Restore reviewed workflow
+and [tool pins](../README.md#update-the-registry-tools) by PR and rehearse
+again before re-enabling. Never rerun privileged publisher jobs, move a
+tag or replace uploaded files. Use a new version and tag for corrections.
+For registered releases follow the [advisory and withdrawal rules](history.md#maintainer-runbook).
 
 Publisher command errors use fixed guidance. They omit tokens, raw metadata, response
 bodies and signed asset URLs. Keep debug logging off. Never paste credentials
@@ -144,8 +236,9 @@ or full API responses into issues.
 | Image setup fails | Check runner tools, the implementation pin, tag, image availability and attestation. Keep verification enabled. |
 | Staged files fail | Inspect the manifest locally. Recompute digests from the exact output files. |
 | Workflow or identity rejected | Check enrollment, fork status, protected tag, workflow path and commit. After a transfer, review enrollment again. |
+| Publication fails or times out | Inspect the live tag, drafts, published release and uploads. Do not repeat the write. Verify a complete release independently before requesting review. |
 | Release verification fails | Check publication, exact tag, uploads, dependencies, action pin, read permissions and rate limits. Never replace approved bytes. |
-| Issue creation fails or times out | Check open **and closed** requests before using the manual form. Check token expiry, scopes and quotas. For an existing open issue, correct it and comment `retry`. |
+| Issue creation fails or times out | Check open **and closed** issues, PRs and catalog `main` for the release. Check token expiry, scopes and quotas. Use the manual form only for a verified release with no prior request or registration. For an existing open issue, correct it and comment `retry`. |
 
 From the [implementation root](https://github.com/Smithplates/rusty-smithy-registry-impl#development),
 exercise the sample publisher through simulated release reads, issue submission
