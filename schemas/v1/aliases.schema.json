@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Jacoby6000/rusty-smithy-plugin-registry/main/schemas/v1/aliases.schema.json",
+  "$id": "https://raw.githubusercontent.com/Smithplates/rusty-smithy-plugin-registry/main/schemas/v1/aliases.schema.json",
   "title": "Former repository names reserved by GitHub repository ID",
   "type": "object", "additionalProperties": false,
   "required": ["schemaVersion", "aliases"],

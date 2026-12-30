@@ -20,21 +20,13 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      with:
-        version: "0.13.13"
-        enable-cache: false
-        working-directory: ${{ github.action_path }}/../..
-    - name: Install trusted verification tools
-      shell: bash
-      run: |
-        set -euo pipefail
-        cd -- "$GITHUB_ACTION_PATH/../.."
-        uv --no-config sync --locked --python 3.12
+    - id: tools
+      uses: Smithplates/rusty-smithy-registry-impl@174de88dfb40730b9d5f74aaddcebc549dba5992
     - name: Verify protected release
       id: verify
       shell: bash
       env:
+        IMAGE: ${{ steps.tools.outputs.image }}
         EXPECTED_REPOSITORY: ${{ inputs.repository }}
         EXPECTED_REPOSITORY_ID: ${{ inputs.repository-id }}
         EXPECTED_OWNER_ID: ${{ inputs.owner-id }}
@@ -42,11 +34,19 @@ runs:
       run: |
         set -euo pipefail
         cd -- "$GITHUB_ACTION_PATH/../.."
-        .venv/bin/python -Es publisher.py verify
+        docker run --rm --read-only --user "$(id -u):$(id -g)" \
+          -v "$PWD:/catalog:ro" -v "$GITHUB_EVENT_PATH:/event:ro" -v "$GITHUB_OUTPUT:/output" \
+          -e GITHUB_EVENT_PATH=/event -e GITHUB_OUTPUT=/output -e SOURCE_TOKEN \
+          -e EXPECTED_REPOSITORY -e EXPECTED_REPOSITORY_ID -e EXPECTED_OWNER_ID \
+          -e GITHUB_REPOSITORY -e GITHUB_REPOSITORY_ID -e GITHUB_REPOSITORY_OWNER_ID \
+          -e GITHUB_SERVER_URL -e GITHUB_EVENT_NAME -e GITHUB_RUN_ATTEMPT -e GITHUB_RUN_ID \
+          -e GITHUB_REF -e GITHUB_REF_PROTECTED -e GITHUB_SHA -e GITHUB_WORKFLOW_REF \
+          -e GITHUB_WORKFLOW_SHA "$IMAGE" registry_tools.publisher verify
     - name: Open review issue
       id: submit
       shell: bash
       env:
+        IMAGE: ${{ steps.tools.outputs.image }}
         EXPECTED_REPOSITORY: ${{ inputs.repository }}
         EXPECTED_REPOSITORY_ID: ${{ inputs.repository-id }}
         EXPECTED_OWNER_ID: ${{ inputs.owner-id }}
@@ -55,4 +55,11 @@ runs:
       run: |
         set -euo pipefail
         cd -- "$GITHUB_ACTION_PATH/../.."
-        .venv/bin/python -Es publisher.py submit
+        docker run --rm --read-only --user "$(id -u):$(id -g)" \
+          -v "$PWD:/catalog:ro" -v "$GITHUB_EVENT_PATH:/event:ro" -v "$GITHUB_OUTPUT:/output" \
+          -e GITHUB_EVENT_PATH=/event -e GITHUB_OUTPUT=/output -e REGISTRY_ISSUE_TOKEN -e VERIFIED_EVENT \
+          -e EXPECTED_REPOSITORY -e EXPECTED_REPOSITORY_ID -e EXPECTED_OWNER_ID \
+          -e GITHUB_REPOSITORY -e GITHUB_REPOSITORY_ID -e GITHUB_REPOSITORY_OWNER_ID \
+          -e GITHUB_SERVER_URL -e GITHUB_EVENT_NAME -e GITHUB_RUN_ATTEMPT -e GITHUB_RUN_ID \
+          -e GITHUB_REF -e GITHUB_REF_PROTECTED -e GITHUB_SHA -e GITHUB_WORKFLOW_REF \
+          -e GITHUB_WORKFLOW_SHA "$IMAGE" registry_tools.publisher submit

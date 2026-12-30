@@ -1,21 +1,25 @@
 # Review package history
 
-Compare complete snapshots at the approved base and proposed head. Use trusted
-tooling and pin both commits. Repeat the check and review if either changes.
+Before merging, compare the complete snapshots at current `main` and the
+proposed head. Pin both commits and use the trusted base's tools and schemas.
+Repeat the check and review if either changes.
 Keep the request, reason, evidence and reviewer decision on the PR. Link the
 PR from the approved commit so earlier decisions can be audited.
 
 ## Offline check
 
+From the trusted catalog root, run `uv sync --locked`, then
+`uv run --locked --offline python -I`.
 Load every [v1 package](v1.md) from `registry/<owner>/<repo>.json` with
-`contracts.parse("package", raw_bytes)`. Require exact lowercase paths, reject
-duplicates, symlinks and unexpected files, and key each dictionary by lowercase
-`owner/repo`. Use the same input as the [index builder](https://github.com/Jacoby6000/rusty-smithy-plugin-registry/issues/2).
+`registry_tools.contracts.parse("package", raw_bytes)`. Require exact lowercase
+paths, reject duplicates, symlinks and unexpected files, and key each
+dictionary by lowercase `owner/repo`. Use the same input as the
+[index builder](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/src/registry_tools/indexes.py).
 Use separate objects for base and head. Never edit the approved copy in place.
 
 ```python
-from contracts import parse
-from history import check_history
+from registry_tools.contracts import parse
+from registry_tools.history import check_history
 
 # Before the first move, with no alias file in either tree:
 check_history(before, after)
@@ -33,15 +37,21 @@ only for a confirmed absent file. Fail on read or parse errors. Two package
 dictionaries alone cannot detect a name retired before the base commit.
 Compare each approved change in order when replaying several revisions.
 
-`check_history` raises `ValueError` on invalid documents, conflicting IDs,
+[`check_history`](https://github.com/Smithplates/rusty-smithy-registry-impl/blob/main/src/registry_tools/history.py)
+raises `ValueError` on invalid documents, conflicting IDs,
 lost history or unauthorized edits. It accepts release and asset reordering.
-It checks neither GitHub nor reviewer approval. Run the offline fixtures with
-`uv run --locked --offline python -m unittest -v test_history`.
+It checks neither GitHub nor reviewer approval. Run the offline fixtures
+from the [implementation root](https://github.com/Smithplates/rusty-smithy-registry-impl#development):
+
+```sh
+uv sync --locked
+.venv/bin/python -I -m unittest discover -s tests -t . -p 'test_history.py' -v
+```
 
 ## Maintainer runbook
 
 1. **New package or version.** Verify ownership and the exact published tag
-   with the [registration checks](https://github.com/Jacoby6000/rusty-smithy-plugin-registry/issues/3).
+   with the [registration checks](verification.md).
    Confirm the GitHub repository ID, release ID, metadata source, manifest,
    dependencies and measured asset bytes. Add a fresh tag and version. Keep
    every prior tag, version, release ID, publication time, release note,
@@ -64,11 +74,11 @@ It checks neither GitHub nor reviewer approval. Run the offline fixtures with
 5. **Deletion request.** Verify the requester and affected coordinates.
    Use withdrawal for each affected release. Escalate legal or sensitive
    material privately to the maintainers; record a safe public reason and
-   case reference. Stop publication if ordinary retention is in dispute.
+   case reference. Block the merge if ordinary retention is in dispute.
    This check has no deletion override.
 6. **Rename or transfer.** Follow the procedure below. Rebuild indexes from
    the proposed packages, inspect the diff and require maintainer approval
-   before publication. Apply the same checks to direct PRs and corrections.
+   before merging. Apply the same checks to direct PRs and corrections.
 
 ## Verify a move
 
@@ -102,7 +112,8 @@ For `example/tools` moving to `publisher/reports` with repository ID `100`:
 
 ## Consumer signals
 
-- **Online:** Pin a single `db` revision. Search includes deprecated and
+- **Online:** Resolve `main` once and pin that commit for every
+  [catalog read](v1.md#consumer-snapshot). Search includes deprecated and
   withdrawn releases. Read the package for advisories, including active
   warnings. Warn on deprecation. Exclude withdrawals from new installs;
   report them explicitly for existing locks and stop automatic refresh.

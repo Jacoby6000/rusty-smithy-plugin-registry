@@ -10,4 +10,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: Jacoby6000/rusty-smithy-plugin-registry/actions/check-release@48d4bec3c78356e8122072023afc9944223e5595
+      - uses: Smithplates/rusty-smithy-plugin-registry/actions/check-release@ddb6c4e2bea4ae2cf86277920cd474b1846bb146
