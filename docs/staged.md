@@ -65,8 +65,8 @@ for one snapshot, for example `fixture=example/catalog@db`. Look up each
 lowercase package path and exact tag. Read files under
 `releases/<repository>/<asset>` using the record's case. Explicitly pin
 every prerequisite. Check status, sizes and hashes before caching.
-Approve each executable separately, disconnect the fixture source and
-repeat the build offline. Compare outputs byte for byte. The registry tests
+Review each executable, approve the complete execution plan, disconnect
+the fixture source and repeat the build offline. Compare outputs byte for byte. The registry tests
 use fixture payloads; the build requires working executables.
 
 ## Before requesting real registration
