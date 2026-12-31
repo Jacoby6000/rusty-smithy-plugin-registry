@@ -1,9 +1,12 @@
-# rusty-smithy plugin registry
+# [rusty-smithy](https://github.com/Smithplates/rusty-smithy) plugin registry
 
-This is the default catalog of reviewed Smithy models and build plugins
-for `rusty-smithy`. Publishers host the files on GitHub Releases.
+This is the default catalog of reviewed Smithy models and build plugins.
+Publishers host the files on GitHub Releases.
 
 ## Find packages
+
+First, [install the `rusty-smithy` CLI](https://github.com/Smithplates/rusty-smithy#install-from-source).
+Then list all releases or search for `http`:
 
 ```sh
 rusty-smithy plugin list
