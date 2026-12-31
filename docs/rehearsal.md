@@ -23,11 +23,11 @@ uv sync --locked
 Only dependency setup may need network access. The tests use temporary Git
 repositories and in-memory GitHub responses. All names, release IDs and
 bytes are fixtures. The tests run no release assets and make no live requests.
-Use [live registration](registration.md) only for real published releases.
+Use [live registration](publisher.md) only for real published releases.
 
 ## Author
 
-The successful rehearsal simulates the [manual form](registration.md#publishers)
+The successful rehearsal simulates the [manual form](publisher.md#manual-request)
 for each repository and tag below. For example, the first request is:
 
 ```json

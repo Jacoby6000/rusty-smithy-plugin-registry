@@ -1,52 +1,20 @@
-# Request and review a release
-
-Use [Register a release](https://github.com/Smithplates/rusty-smithy-plugin-registry/issues/new?template=register.yml)
-for one public GitHub release. Each request needs independent review.
-In [Smithplates/rusty-smithy-plugin-registry](https://github.com/Smithplates/rusty-smithy-plugin-registry),
-merging a reviewed catalog PR to `main` publishes the snapshot. Consumers
-read only `main`, [pinned to one commit](v1.md#consumer-snapshot).
+# Review a release
 
 ## Publishers
 
-1. Confirm all [exact prerequisites](staged.md#registration-order) are
-   selectable on catalog `main` before publishing a [v1 release](v1.md).
-   Enrolled packages should use the [protected tag workflow](publisher.md#protected-tag-workflow).
-   If automation opened the issue, verify the request below and go to step 3.
-2. For a [manual request](publisher.md#manual-request), open the form above.
-   Title it `[Register] owner/repo:tag` using the published repository and tag.
-   Replace the example repository and tag with the exact release coordinate.
-   Submit one request. The rendered issue body looks like this:
-
-   ````text
-   ### Registration request
-
-   ```json
-   {
-     "schemaVersion": 1,
-     "action": "add-release",
-     "repository": "example/tools",
-     "tag": "tools-v1.2.3"
-   }
-   ```
-   ````
-
-3. Find your issue number in [Prepare release review](https://github.com/Smithplates/rusty-smithy-plugin-registry/actions/workflows/register.yml).
-   The summary links to the review PR or reports an existing registration.
-   For failures, open the failed step's log. Correct the issue or finish the
-   release uploads. If the run is missing or both jobs were skipped, check
-   the title prefix and ask a maintainer to confirm intake is enabled.
-4. To try again, the opener or a repository owner, member or collaborator
-   can comment `retry` on the open issue. Requests submitted during a pause
-   need this comment after intake resumes. Each attempt reads the **current**
-   issue. Edits alone and comments on PRs do not start registration.
-5. For conflicting evidence, stop and investigate. Use a new version and tag
-   for corrections. Follow the [download retry guidance](verification.md).
+[Publish a release](publisher.md#before-tagging) · [Open a registration issue](publisher.md#manual-request) · [Status and retries](publisher.md#follow-the-review)
 
 ## Maintainers
 
+[Registration](../.github/workflows/register.yml) starts when someone opens
+an issue titled `[Register] owner/repo:tag`. The opener or a registry owner,
+member or collaborator can comment `retry` on the open issue to verify its
+current contents. PR comments are ignored. For missing or skipped runs, check
+the title prefix and [intake settings](#operate-registration).
+
 Each job checks out the trusted workflow commit (`github.workflow_sha`) and
 requires it to match current `main`. The jobs use that commit's schemas,
-catalog and [implementation pin](publisher.md#action-pins-and-runner).
+catalog and [implementation pin](maintenance.md#update-the-registry-tools).
 
 The read job verifies the requested release, appends it in a temporary snapshot,
 regenerates indexes and rechecks the complete candidate. Job outputs carry
@@ -102,7 +70,7 @@ the live base and PR head before and after validation.
 - Confirm publisher authority, the exact release and dependency coordinates,
   metadata provenance, hashes, plugin arguments and targets. Inspect the
   generated diff and follow the [history runbook](history.md). Review all
-  changed SHAs again. Only a maintainer should approve and merge.
+  changed SHAs again. A maintainer reviews the changes and merges the PR.
 - Use **Squash and merge** or **Create a merge commit**. Validation covers
   the final PR tree. Both methods put that tree on `main` as one first-parent
   transition. **Rebase and merge** can expose unvalidated intermediate trees,
@@ -151,9 +119,10 @@ issue edits, retries and the review diff.
 
 Before enabling intake, confirm these settings in the public registry:
 
-1. Protect default branch `main` with current PRs, required `contracts` and
-   `validate` checks from GitHub Actions, one independent approval, last-push
-   approval and dismissal of stale reviews. Require resolved conversations.
+1. Require up-to-date PRs on `main` with `contracts` and `validate` from
+   GitHub Actions. Require resolved conversations and dismiss stale reviews.
+   With one maintainer, set required approvals to zero and disable last-push
+   approval. Review each registration before merging.
    Disable rebase merges, direct pushes, force pushes, deletion and bypass.
    Allow creation of `registration/*` branches and block updates and deletion.
 2. Keep Issues and Actions enabled. In **Actions → General**, keep the token
@@ -172,11 +141,11 @@ Before enabling intake, confirm these settings in the public registry:
 4. Check that the [form](../.github/ISSUE_TEMPLATE/register.yml) and both
    workflows match their [tested templates](../templates/registration/).
    Keep trusted checkouts pinned to `github.workflow_sha` with credential
-   persistence disabled. Review the [implementation pins and lock](../README.md#update-the-registry-tools).
+   persistence disabled. Review the [implementation pins and lock](maintenance.md#update-the-registry-tools).
 5. Enable [register.yml](../.github/workflows/register.yml) and set the
    **repository** Actions variable `REGISTRY_REGISTRATION_ENABLED` to `true`.
    Leave the organization variable unset. Check the first real request
-   through [consumer lookup](publisher.md#verify-the-first-request).
+   through [consumer lookup](publisher-automation.md#verify-the-first-request).
 
 To pause intake, disable **Prepare release review** and set the variable
 to `false`. The publisher preflight checks workflow state. Cancel pending
