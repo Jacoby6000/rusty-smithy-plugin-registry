@@ -26,7 +26,7 @@ for `owner/repo:tag`. If there’s no match, [open one request](https://github.c
 
 Opening the issue triggers [GitHub Actions](https://github.com/Smithplates/rusty-smithy-plugin-registry/actions/workflows/register.yml)
 to check the manifest, dependencies and file hashes. Valid new releases get a
-pull request for independent review. Merging it lists your release.
+pull request for maintainer review. Merging it lists your release.
 
 Find the run by issue number. Check the summary for the PR link or the
 failed step’s log for errors. After a fix or when registration resumes,

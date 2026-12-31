@@ -55,7 +55,7 @@ and successful upgrade and rollback.
 2. Check the live tag, workflow commit and jobs above, including generator
    archives and checksums. Follow `issue-url` to one `[Register]` issue for
    the exact repository and tag.
-3. Require [independent review](registration.md#maintainers) and `Validated`
+3. Require [maintainer review](registration.md#maintainers) and `Validated`
    for the current base and PR head SHAs. For missing validation, close and
    reopen the PR and check the new run.
 4. In [one merged snapshot](v1.md#consumer-snapshot), check the repository
@@ -70,7 +70,7 @@ pin both the **catalog** actions and data. Update both pins together to a
 reviewed registry `main` commit with the dependencies and correct issue destination.
 
 Use GitHub-hosted `ubuntu-24.04` with Bash, Docker, Python 3.11+, Git and `gh`.
-[Setup](../README.md#update-the-registry-tools) builds pinned source only
+[Setup](maintenance.md#update-the-registry-tools) builds pinned source only
 when the implementation tag is confirmed absent. Otherwise require the
 verified image digest. Stop on lookup, pull or attestation failure.
 
@@ -109,6 +109,6 @@ and API responses out of issues.
 | Verification | Check permissions, rate limits, dependencies and [download evidence](verification.md#retry-and-review). |
 | Uncertain submission | Search open and closed issues, PRs and catalog `main`. Check token expiry and scope. Submit manually only for a verified release with no request or registration. For an open request, [retry on the issue](publisher.md#follow-the-review). |
 
-Restore [reviewed pins](../README.md#update-the-registry-tools) and workflows
+Restore [reviewed pins](maintenance.md#update-the-registry-tools) and workflows
 by PR and rehearse before resuming. For registered releases, follow the
 [withdrawal procedure](history.md#maintainer-runbook).
