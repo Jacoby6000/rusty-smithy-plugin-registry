@@ -8,6 +8,10 @@ on:
         description: Full SHA of the first registry main commit approving the release
         type: string
         required: true
+      guide:
+        description: Limit recovery to one release ID and plugin, for example 200/report
+        type: string
+        required: false
 permissions:
   contents: read
 env:

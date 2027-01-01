@@ -69,6 +69,25 @@ the actual Git blobs and release uploads. If registration reaches the
 [Git tree limits](verification.md#plugin-guides), reduce the number of
 entries in the guide directories or their parents.
 
+### Preview before tagging
+
+Give every Markdown page one nonempty `#` heading. Check nested links,
+fragments and local images with the [website preview](https://github.com/Smithplates/smithplates.ai/blob/main/docs/plugin-guides.md#prepare-and-preview-a-guide).
+Use meaningful alternative text for images and end directory links with `/`.
+The registry checks the inventory and original bytes; the site also renders
+the pages and checks the links.
+
+From a [configured website checkout](https://github.com/Smithplates/smithplates.ai#preview-locally)
+beside your `tools` checkout, use each plugin's actual `docsDir`:
+
+```sh
+node src/preview-plugin.mjs ../tools docs/report/
+node src/preview-plugin.mjs ../tools docs/report/ --serve
+```
+
+Open `http://127.0.0.1:4173/preview/`. Check the page, image and links.
+Stop with Ctrl+C. Repeat for `docs/check` if shipping the second example.
+
 ## Manual request
 
 Search [open and closed issues](https://github.com/Smithplates/rusty-smithy-plugin-registry/issues?q=is%3Aissue)

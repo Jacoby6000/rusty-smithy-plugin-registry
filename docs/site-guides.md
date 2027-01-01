@@ -10,7 +10,8 @@ The workflow never merges or deploys.
 
 1. Identify the **approval**: the first commit in the first-parent history
    of registry `main` containing the release ID. A push covers every new
-   approval in `before..after`. A manual run covers one approval.
+   approval in `before..after`. A manual run covers one approval or one of
+   its guides.
    Only active and deprecated releases with `docsDir` qualify. Withdrawal
    stops new proposals. Only active versions qualify for `latest`.
 2. Check `collect`. Both jobs use full history at `github.workflow_sha`,
@@ -31,9 +32,9 @@ The workflow never merges or deploys.
    and [reconcile the approval](#reconcile-an-approval).
 4. `open` checks the artifact digest, approved metadata, exact file list,
    sizes and hashes. It checks both catalog files against registry history
-    for **every** proposal at one site commit before writing. It rechecks
-    registry and site `main` before each write. A change to either branch
-    stops the batch. The job summary records each completed proposal.
+   for **every** selected proposal at one site commit before writing. It
+   rechecks registry and site `main` before each write. A change to either
+   branch stops the batch. The job summary records each completed proposal.
 
 ## Reconcile an approval
 
@@ -47,7 +48,12 @@ changed `main`, start a **fresh dispatch** for each affected approval:
 2. In the registry, select **Actions → Propose plugin guides → Run workflow**.
    Select `main` and enter the original SHA in `approval`. The workflow looks
    up the release in current history even after a rename or transfer.
-3. Review the new run and each site PR. A registration issue `retry` only
+3. Leave `guide` blank to reconcile all eligible guides. If one review
+   stopped the batch, enter a different guide's exact `<releaseId>/<plugin>`
+   from the approved record, for example `200/check-service`. The workflow
+   still verifies that whole release. Repeat for each unaffected guide.
+   This cannot reopen a rejected review.
+4. Review the new run and each site PR. A registration issue `retry` only
    repeats registration.
 
 For a transient writer failure with unchanged registry `main` and an available
@@ -71,6 +77,22 @@ Check for partial results before retrying:
   Inspect the branch, PR history and current destination. Never force-push,
   overwrite a snapshot or bypass a rejection.
 
+### Update an open review
+
+Redispatch never updates a branch. After a move, status change or new
+advisory, the writer stops on a branch with stale release data. Check
+current eligibility and refresh site `main` first. For an eligible open
+review, merge current site `main` into its branch without changing the
+proposed files. If the writer stopped before opening a PR, inspect the
+branch and its review history first. Open a manual PR only if no previous
+review exists. Rerun site checks and obtain fresh approval on the new head.
+Handle an ordinary **Update branch** merge the same way.
+
+A branch with a merge commit requires manual review through completion.
+Automatic recovery requires a single parent. After merging the verified PR,
+retire that branch so retries can recognize the accepted snapshot on `main`.
+Use the `guide` input for other plugins while the review is pending.
+
 ## Review the site PR
 
 Require successful site checks for the exact PR head against current site
@@ -86,6 +108,11 @@ new version and tag.
 
 ## Protections
 
+- Before activation, verify that the site's `main` includes both the
+  [renderer and local preview](https://github.com/Smithplates/smithplates.ai/blob/main/docs/plugin-guides.md)
+  and [PR checks](https://github.com/Smithplates/smithplates.ai/blob/main/docs/review.md).
+  Require a successful preview of the exact proposed commit and a maintainer
+  review before merging any import.
 - Leave the repository Actions variable `SITE_GUIDES_ENABLED` unset or
   `false`. Only `true` permits either job. Keep it unset at organization and
   environment scope. Both jobs require the public registry name and ID,
