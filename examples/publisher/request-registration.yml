@@ -19,7 +19,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - id: request
-        uses: Smithplates/rusty-smithy-plugin-registry/actions/request-registration@81b8383ad272d1c39f4a6ef586545c50a2f8ad2d
+        uses: Smithplates/rusty-smithy-plugin-registry/actions/request-registration@a30ab84d413c9a1fea4f88b0a8da13874d956bbf
         with:
           repository: example/tools
           repository-id: "100"
