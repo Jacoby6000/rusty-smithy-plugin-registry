@@ -80,6 +80,10 @@ the live base and PR head before and after validation.
   transition. **Rebase and merge** can expose unvalidated intermediate trees,
   such as a package addition before its indexes, and break replay.
 
+For releases with guides, keep the full merge or squash SHA for the
+separate [website review](site-guides.md). After a site catalog refresh,
+[reconcile the original approval](site-guides.md#reconcile-an-approval).
+
 ## Checks and replay
 
 Before merging, the workflow calls
@@ -135,7 +139,8 @@ Before enabling intake, confirm these settings in the public registry:
    combined setting only for creation. It needs `contents: write`,
    `pull-requests: write` and `issues: read`. Verification needs read access
    to contents and issues. Validation needs read access to contents and PRs.
-   Use only the job-scoped `GITHUB_TOKEN` on GitHub-hosted runners.
+   Use only the job-scoped `GITHUB_TOKEN` for registration and validation
+   on GitHub-hosted runners. Keep site credentials out of both workflows.
 3. In **Actions → Policies**, allow `pull_request_target` specifically for
    [validate.yml](../.github/workflows/validate.yml). GitHub
    [blocks this event by default](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)

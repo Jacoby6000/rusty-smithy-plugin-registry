@@ -39,7 +39,7 @@ accepts `docs-dir` for a single binary and checks the files before staging.
 - **Setting `docsDir` confirms you have permission to redistribute every
   page and image with attribution.** Supply the correct `authors` and
   `license` in the manifest and include any required credits. Reviewers
-  verify permission. Website publication requires separate review.
+  verify permission. Each guide needs a separate [website review](site-guides.md).
 
 ### Check guides locally
 
@@ -65,7 +65,9 @@ uv run --locked --offline python -I -m registry_tools.contracts release ../tools
 not reach that directory safely. Check the root, spelling, case and each
 parent directory for symlinks. The check reads the working tree, including
 untracked files. Confirm the same files are committed. Registration verifies
-the actual Git blobs and release uploads.
+the actual Git blobs and release uploads. If registration reaches the
+[Git tree limits](verification.md#plugin-guides), reduce the number of
+entries in the guide directories or their parents.
 
 ## Manual request
 
@@ -84,6 +86,10 @@ pull request for maintainer review. Merging it lists your release.
 Find the run by issue number. Check the summary for the PR link or the
 failed step’s log for errors. After a fix or when registration resumes,
 comment `retry` on the same open issue. Edits alone don’t restart checks.
+
+After registration, maintainers handle the site catalog refresh and guide
+PRs. For a missing guide, share the merged registration PR with them.
+Keep the tagged files unchanged. Publish corrections under a new version and tag.
 
 <a name="verify-the-first-request"></a>
 
