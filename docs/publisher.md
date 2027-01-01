@@ -43,13 +43,12 @@ accepts `docs-dir` for a single binary and checks the files before staging.
 
 ### Check guides locally
 
-Set up the [registry tools](https://github.com/Smithplates/rusty-smithy-registry-impl#development)
-with `uv sync --locked` in a sibling `rusty-smithy-registry-impl` checkout.
-Run this offline check from the registry root so it uses the trusted schemas:
+From the registry root, [install the pinned tools](maintenance.md#check-a-manifest)
+once, then check the sample with the registry's schemas offline:
 
 ```sh
-PY=../rusty-smithy-registry-impl/.venv/bin/python
-"$PY" -I -m registry_tools.contracts release examples/docs/rusty-smithy.json \
+uv sync --locked
+uv run --locked --offline python -I -m registry_tools.contracts release examples/docs/rusty-smithy.json \
   --source-root examples/docs
 ```
 
@@ -58,7 +57,7 @@ Expect three files each for `report` and `check-service`. The
 For your own build, pass the manifest path and your repository root separately:
 
 ```sh
-"$PY" -I -m registry_tools.contracts release ../tools/dist/rusty-smithy.json \
+uv run --locked --offline python -I -m registry_tools.contracts release ../tools/dist/rusty-smithy.json \
   --source-root ../tools
 ```
 

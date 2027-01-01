@@ -21,7 +21,7 @@ runs:
   using: composite
   steps:
     - id: tools
-      uses: Smithplates/rusty-smithy-registry-impl@256a0025bf48437953bacbaa8c151bfb511fa2ab
+      uses: Smithplates/rusty-smithy-registry-impl@60040081b3512608eeeb808b1f190ee5ec4670ff
     - name: Verify protected release
       id: verify
       shell: bash

@@ -23,7 +23,7 @@ jobs:
           compare register.yml .github/workflows/register.yml
           compare issue.yml .github/ISSUE_TEMPLATE/register.yml
       - id: tools
-        uses: Smithplates/rusty-smithy-registry-impl@256a0025bf48437953bacbaa8c151bfb511fa2ab
+        uses: Smithplates/rusty-smithy-registry-impl@60040081b3512608eeeb808b1f190ee5ec4670ff
       - name: Check the snapshot, examples and action contracts
         env:
           IMAGE: ${{ steps.tools.outputs.image }}
@@ -31,6 +31,9 @@ jobs:
           docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
             -v "$GITHUB_WORKSPACE:/catalog:ro" "$IMAGE" \
             unittest discover -s /opt/registry/integration -v
+          docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/catalog:ro" "$IMAGE" \
+            registry_tools.contracts release examples/docs/rusty-smithy.json --source-root examples/docs
       - name: Stage the publisher example
         run: |
           mkdir dist

@@ -5,4 +5,4 @@ requires-python = ">=3.11"
 dependencies = ["rusty-smithy-registry-impl==0.1.0"]
 
 [tool.uv.sources]
-rusty-smithy-registry-impl = { git = "https://github.com/Smithplates/rusty-smithy-registry-impl.git", rev = "256a0025bf48437953bacbaa8c151bfb511fa2ab" }
+rusty-smithy-registry-impl = { git = "https://github.com/Smithplates/rusty-smithy-registry-impl.git", rev = "60040081b3512608eeeb808b1f190ee5ec4670ff" }
