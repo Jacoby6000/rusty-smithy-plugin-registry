@@ -71,7 +71,9 @@ and all candidate fields as untrusted data when preparing summaries or logs.
   Measure the raw size and SHA-256, check GitHub's size and any supplied
   digest, and compare payload digests with the manifest. Preserve declaration
   order. Shared executables appear once. Only explicit manifest targets
-  qualify; v1 has no target overrides. Ignore unrelated files.
+  qualify; v1 has no target overrides. Ignore unrelated uploads.
+- For each `docsDir`, measure the [guide files](#plugin-guides) in the
+  resolved commit before the final release and tag checks.
 - Recheck repository, tag object, commit, published release and asset
   inventory after downloading. These observations cannot detect a change
   reversed between reads or a later change. Tagged metadata records its
@@ -86,6 +88,27 @@ and all candidate fields as untrusted data when preparing summaries or logs.
   and control characters. Signed URLs stay out of the evidence.
 - Each generated `plugin_db/` file must fit the host's 8 MiB read limit.
   Count the serialized package history, including all documentation evidence.
+
+## Plugin guides
+
+`verify_release` reads regular Git blobs under each opted-in directory at
+the resolved tag commit, including when the manifest is an upload. It checks
+the [path, format and size limits](v1.md#plugin-documentation) and records
+the [inventory](v1.md#documentation-evidence) in the reviewed release.
+Guide files stay out of the release asset list and search index.
+
+Each verification reads a Git tree or guide blob once per distinct object
+ID. The tree budget covers the root and up to 12 directories for each of
+128 files, with a 16 MiB limit on total tree responses. Large directories
+along the path also count. Registration checks the requested release first,
+then independently rechecks the complete candidate, including that release.
+
+After approval, [website proposals](site-guides.md) use
+`fetch_docs(repository, repository_id, release, token=...)` with the current
+canonical publisher name, numeric ID and approved release from registry
+`main`. It rechecks repository and release identity, the tag and source
+commit, and every path, byte count and SHA-256. It returns original bytes
+by plugin ID and guide-relative path. Investigate any mismatch before retrying.
 
 ## Retry and review
 

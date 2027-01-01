@@ -23,7 +23,7 @@ jobs:
           compare register.yml .github/workflows/register.yml
           compare issue.yml .github/ISSUE_TEMPLATE/register.yml
       - id: tools
-        uses: Smithplates/rusty-smithy-registry-impl@60040081b3512608eeeb808b1f190ee5ec4670ff
+        uses: Smithplates/rusty-smithy-registry-impl@c4a40c048516e9f773ce7fb8d44b6a962223ee01
       - name: Check the snapshot, examples and action contracts
         env:
           IMAGE: ${{ steps.tools.outputs.image }}

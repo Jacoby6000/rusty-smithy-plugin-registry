@@ -1,0 +1,114 @@
+name: Propose plugin guides
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      approval:
+        description: Full SHA of the first registry main commit approving the release
+        type: string
+        required: true
+      guide:
+        description: Limit recovery to one release ID and plugin, for example 200/report
+        type: string
+        required: false
+permissions:
+  contents: read
+env:
+  TOOL_SHA: ${{ github.workflow_sha }}
+jobs:
+  collect:
+    if: >-
+      github.event.repository.id == 1514154573 &&
+      github.repository == 'Smithplates/rusty-smithy-plugin-registry' &&
+      vars.SITE_GUIDES_ENABLED == 'true' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.sha == github.workflow_sha &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && !github.event.created &&
+      !github.event.deleted && !github.event.forced))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.proposal.outputs.digest }}
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: tools
+        uses: Smithplates/rusty-smithy-registry-impl@c4a40c048516e9f773ce7fb8d44b6a962223ee01
+      - id: proposal
+        env:
+          IMAGE: ${{ steps.tools.outputs.image }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/proposal"
+          docker run --rm --read-only --user "$(id -u):$(id -g)" --tmpfs /tmp:mode=1777 \
+            -v "$GITHUB_WORKSPACE:/catalog:ro" -v "$GITHUB_EVENT_PATH:/event:ro" \
+            -v "$GITHUB_STEP_SUMMARY:/summary" -v "$GITHUB_OUTPUT:/output" \
+            -v "$RUNNER_TEMP/proposal:/work" -e RUNNER_TEMP=/work \
+            -e GH_TOKEN -e TOOL_SHA -e GITHUB_REPOSITORY -e GITHUB_EVENT_NAME \
+            -e GITHUB_EVENT_PATH=/event -e GITHUB_STEP_SUMMARY=/summary -e GITHUB_OUTPUT=/output \
+            "$IMAGE" registry_tools.site_workflow collect
+      - if: steps.proposal.outputs.digest != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: site-guides-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/proposal/guides/proposal.json
+          if-no-files-found: error
+          retention-days: 1
+  open:
+    needs: collect
+    concurrency:
+      group: site-guide-reviews
+      cancel-in-progress: false
+    if: >-
+      github.event.repository.id == 1514154573 &&
+      github.repository == 'Smithplates/rusty-smithy-plugin-registry' &&
+      vars.SITE_GUIDES_ENABLED == 'true' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.sha == github.workflow_sha &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && !github.event.created &&
+      !github.event.deleted && !github.event.forced)) &&
+      needs.collect.outputs.digest != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: site-guides
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: tools
+        uses: Smithplates/rusty-smithy-registry-impl@c4a40c048516e9f773ce7fb8d44b6a962223ee01
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: site-guides-${{ needs.collect.outputs.attempt }}
+          path: ${{ runner.temp }}/guides
+      - id: site
+        uses: actions/create-github-app-token@f8d387b68d61c58ab83c6c016672934102569859
+        with:
+          app-id: ${{ vars.SITE_GUIDES_APP_ID }}
+          private-key: ${{ secrets.SITE_GUIDES_APP_PRIVATE_KEY }}
+          owner: Smithplates
+          repositories: smithplates.ai
+          permission-contents: write
+          permission-pull-requests: write
+      - env:
+          IMAGE: ${{ steps.tools.outputs.image }}
+          GH_TOKEN: ${{ github.token }}
+          SITE_TOKEN: ${{ steps.site.outputs.token }}
+          DIGEST: ${{ needs.collect.outputs.digest }}
+        run: |
+          docker run --rm --read-only --user "$(id -u):$(id -g)" --tmpfs /tmp:mode=1777 \
+            -v "$GITHUB_WORKSPACE:/catalog:ro" -v "$GITHUB_EVENT_PATH:/event:ro" \
+            -v "$GITHUB_STEP_SUMMARY:/summary" -e GITHUB_STEP_SUMMARY=/summary \
+            -v "$RUNNER_TEMP/guides:/work/guides:ro" -e RUNNER_TEMP=/work \
+            -e GH_TOKEN -e TOOL_SHA -e GITHUB_REPOSITORY -e GITHUB_EVENT_NAME \
+            -e GITHUB_EVENT_PATH=/event -e SITE_TOKEN -e DIGEST \
+            "$IMAGE" registry_tools.site_workflow open
