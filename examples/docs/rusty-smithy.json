@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "name": "Tools",
+  "description": "Report generator and service checks.",
+  "authors": ["A. Publisher"],
+  "version": "1.9.0",
+  "license": "MIT",
+  "documentation": "https://example.org/tools",
+  "languages": ["python"],
+  "minimumCliVersion": "0.1.0",
+  "models": [
+    {
+      "asset": "ids.smithy",
+      "sha256": "98740e400c53e83e2305aeb79e4e727dbe69a797e90d5702192d39d5e2d09f10"
+    }
+  ],
+  "plugins": [
+    {
+      "name": "report",
+      "docsDir": "docs/report/",
+      "protocol": "smithy-run-v1",
+      "args": ["report"],
+      "targets": {
+        "x86_64-unknown-linux-gnu": {
+          "asset": "tools-linux",
+          "sha256": "32db43146fd383eb7848aa15bf8777dacab49c6bb2597965e6af112622ab31d9"
+        }
+      }
+    },
+    {
+      "name": "check-service",
+      "docsDir": "docs/check",
+      "protocol": "smithy-run-v1",
+      "args": ["check-service"],
+      "targets": {
+        "x86_64-unknown-linux-gnu": {
+          "asset": "tools-linux",
+          "sha256": "32db43146fd383eb7848aa15bf8777dacab49c6bb2597965e6af112622ab31d9"
+        }
+      }
+    }
+  ]
+}
