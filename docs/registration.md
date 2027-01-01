@@ -71,6 +71,10 @@ the live base and PR head before and after validation.
   metadata provenance, hashes, plugin arguments and targets. Inspect the
   generated diff and follow the [history runbook](history.md). Review all
   changed SHAs again. A maintainer reviews the changes and merges the PR.
+- For each `docsDir`, compare the [file inventory](v1.md#documentation-evidence)
+  with the guide at `docs.sourceCommit`. Check the publisher's rights to
+  redistribute the text and every image, including any third-party credits.
+  Hold the review if permission or attribution is unclear.
 - Use **Squash and merge** or **Create a merge commit**. Validation covers
   the final PR tree. Both methods put that tree on `main` as one first-parent
   transition. **Rebase and merge** can expose unvalidated intermediate trees,

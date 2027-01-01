@@ -74,15 +74,18 @@ and all candidate fields as untrusted data when preparing summaries or logs.
   qualify; v1 has no target overrides. Ignore unrelated files.
 - Recheck repository, tag object, commit, published release and asset
   inventory after downloading. These observations cannot detect a change
-  reversed between reads or a later change. V1 records the commit only for
-  tagged metadata. With uploaded metadata, a retag between separate runs
-  cannot be detected from the stored package alone.
+  reversed between reads or a later change. Tagged metadata records its
+  commit. For [plugin guides](v1.md#documentation-evidence), `docs.sourceCommit`
+  records the commit even with uploaded metadata. An uploaded manifest
+  without guides leaves no commit for detecting retags between runs.
 - Local policy: 8 MiB per API JSON response, 256 KiB for the manifest,
   256 MiB per payload and 512 MiB of distinct payloads per candidate.
   Payloads stream in chunks of at most 64 KiB. Only asset downloads can
   redirect, at most three times, to the HTTPS GitHub CDN hosts listed in
   `CDNS`. Require one `Location` per redirect; reject raw commas, spaces
   and control characters. Signed URLs stay out of the evidence.
+- Each generated `plugin_db/` file must fit the host's 8 MiB read limit.
+  Count the serialized package history, including all documentation evidence.
 
 ## Retry and review
 
