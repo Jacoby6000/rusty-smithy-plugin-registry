@@ -39,7 +39,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: tools
-        uses: Smithplates/rusty-smithy-registry-impl@90df69c574f1d96fdbf03a2f14a50c2057f6c3d6
+        uses: Smithplates/rusty-smithy-registry-impl@c4a40c048516e9f773ce7fb8d44b6a962223ee01
       - id: proposal
         env:
           IMAGE: ${{ steps.tools.outputs.image }}
@@ -85,7 +85,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: tools
-        uses: Smithplates/rusty-smithy-registry-impl@90df69c574f1d96fdbf03a2f14a50c2057f6c3d6
+        uses: Smithplates/rusty-smithy-registry-impl@c4a40c048516e9f773ce7fb8d44b6a962223ee01
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: site-guides-${{ needs.collect.outputs.attempt }}

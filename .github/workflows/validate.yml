@@ -19,7 +19,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: tools
-        uses: Smithplates/rusty-smithy-registry-impl@90df69c574f1d96fdbf03a2f14a50c2057f6c3d6
+        uses: Smithplates/rusty-smithy-registry-impl@c4a40c048516e9f773ce7fb8d44b6a962223ee01
       - env:
           IMAGE: ${{ steps.tools.outputs.image }}
           GH_TOKEN: ${{ github.token }}
